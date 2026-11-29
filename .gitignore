@@ -1,0 +1,18 @@
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Generated runtime engraving artifacts
+engrave.gcode
+frame_preview.gcode
+test_swatch.gcode
+bitmap_mask.png
+preview_engraving.png
+
+# OS / editor artifacts
+.DS_Store
+*.swp
+.vscode/
+.idea/

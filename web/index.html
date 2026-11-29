@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hanboost T1 Pro (1.6W) — Laser Control Studio</title>
+<style>
+  :root {
+    --bg: #0f1217;
+    --panel: #161b22;
+    --panel-2: #1d242e;
+    --border: #2b3442;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --red-dark: #b91c1c;
+    --cyan: #06b6d4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  /* Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(15, 18, 23, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  .spec-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(6, 182, 212, 0.14);
+    color: #67e8f9;
+    border: 1px solid rgba(6, 182, 212, 0.35);
+  }
+
+  .status-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .dot.run { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+  }
+  .btn:hover:not(:disabled) { background: #26303d; border-color: #425064; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-green { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .btn-green:hover:not(:disabled) { background: #15803d; }
+  .btn-amber { background: #d97706; border-color: #d97706; color: #fff; }
+  .btn-amber:hover:not(:disabled) { background: #b45309; }
+  .btn-estop {
+    background: var(--red);
+    border: 2px solid #fca5a5;
+    color: #fff;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    padding: 7px 14px;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+  }
+  .btn-estop:hover { background: var(--red-dark); }
+
+  /* Layout */
+  .grid {
+    display: grid;
+    grid-template-columns: 340px minmax(360px, 1fr) 360px;
+    gap: 14px;
+    padding: 14px 18px 24px;
+    max-width: 1560px;
+    margin: 0 auto;
+  }
+  @media (max-width: 1180px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 780px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #9fb0c6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Materials grid */
+  .mat-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 3px;
+  }
+  .mat-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border: 1.5px solid var(--border);
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .mat-item:hover { border-color: #4b5d75; }
+  .mat-item.active {
+    border-color: var(--accent);
+    background: rgba(59, 130, 246, 0.14);
+  }
+  .mat-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.22);
+    flex-shrink: 0;
+  }
+  .mat-info { flex: 1; min-width: 0; }
+  .mat-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mat-meta { font-size: 11px; color: var(--muted); }
+  .mat-cat {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(255,255,255,0.07);
+    color: #cbd5e1;
+  }
+  .mat-cat.cut { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+
+  .safety-box {
+    padding: 9px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    background: rgba(59, 130, 246, 0.08);
+  }
+  .safety-box.medium { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); color: #fde68a; }
+  .safety-box.high { background: rgba(239, 68, 68, 0.13); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+
+  /* Form controls */
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  input[type="text"], input[type="number"], select, textarea {
+    background: #0d1117;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 13px;
+    font-family: inherit;
+    width: 100%;
+  }
+  textarea { resize: vertical; min-height: 62px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* Bed Preview */
+  .bed-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+    background: #0b0e13;
+    border: 1px solid #364152;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  canvas#bedCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    user-select: none;
+  }
+  .place-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) auto auto;
+    gap: 6px;
+    align-items: end;
+  }
+  .place-bar .field label { font-size: 10px; }
+  .place-bar input[type="number"] { padding: 4px 6px; font-size: 12px; }
+  .layers-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 28px;
+    align-items: center;
+  }
+  .layer-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .layer-chip.active {
+    border-color: var(--cyan);
+    background: rgba(6, 182, 212, 0.16);
+    color: #e0f2fe;
+  }
+  .layer-chip .del-x {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 13px;
+    line-height: 1;
+  }
+  .layer-chip .del-x:hover { color: var(--red); }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .tab {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .tab.active {
+    background: var(--panel-2);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .tab-pane { display: none; flex-direction: column; gap: 10px; }
+  .tab-pane.active { display: flex; }
+
+  /* Progress & Console */
+  .progress-track {
+    width: 100%;
+    height: 12px;
+    background: #0d1117;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--cyan));
+    transition: width 0.3s ease;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 8px;
+    text-align: center;
+  }
+  .stat .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .stat .v { font-size: 14px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* Jog Pad */
+  .jog-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    max-width: 210px;
+    margin: 0 auto;
+  }
+  .jog-grid .btn { padding: 10px 0; font-size: 15px; }
+
+  /* Keepalive box */
+  .ka-card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ka-meta { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* Console */
+  .console {
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    height: 165px;
+    overflow-y: auto;
+    padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .log-ok { color: #4ade80; }
+  .log-warn { color: #fbbf24; }
+  .log-error { color: #f87171; }
+  .log-info { color: #cbd5e1; }
+  .muted { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-dot"></div>
+    <h1>Hanboost T1 Pro Studio</h1>
+    <span class="spec-badge">1.6 W • 450 nm • 55 × 55 mm</span>
+  </div>
+
+  <div class="status-strip">
+    <div class="pill" title="USB Connection">
+      <span id="connDot" class="dot"></span>
+      <span id="connText">Disconnected</span>
+    </div>
+    <div class="pill" title="GRBL State">
+      <span id="stateDot" class="dot"></span>
+      <span id="stateText">Idle</span>
+    </div>
+    <div class="pill" title="Current Laser Head Position">
+      <span id="posText">X 0.00 • Y 0.00 mm</span>
+    </div>
+    <div class="pill" title="Keepalive & Screen Wake Lock">
+      <span id="kaDot" class="dot ok"></span>
+      <span id="kaHeaderText">Keepalive ON</span>
+    </div>
+    <select id="portSelect" style="width:140px" title="Serial Port">
+      <option value="/dev/ttyUSB0">/dev/ttyUSB0</option>
+    </select>
+    <button id="btnConn" class="btn" onclick="toggleConnect()">Connect</button>
+    <button class="btn btn-estop" onclick="emergencyStop()">STOP / LASER OFF</button>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- LEFT: Material Selection & 1.6W Tuning -->
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card">
+      <h2>
+        <span>Material Presets (1.6 W)</span>
+        <span class="muted" id="matCount"></span>
+      </h2>
+      <div id="matList" class="mat-list"></div>
+      <div id="safetyBox" class="safety-box"></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Laser Parameters</span>
+        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="resetToMaterialPreset()">Reset Preset</button>
+      </h2>
+      <div class="field-grid">
+        <div class="field">
+          <label>Power: <strong id="lblPowerPct">70%</strong> (<span id="lblPowerS">S700</span>)</label>
+          <input type="range" id="inpPower" min="50" max="1000" step="10" value="700" oninput="syncParamLabels()" />
+        </div>
+        <div class="field">
+          <label>Feed Rate: <strong id="lblFeed">900</strong> mm/min</label>
+          <input type="range" id="inpFeed" min="80" max="1000" step="10" value="900" oninput="syncParamLabels()" />
+        </div>
+        <div class="field">
+          <label>Resolution (lines/mm)</label>
+          <input type="number" id="inpRes" min="3" max="14" step="0.5" value="8.0" />
+        </div>
+        <div class="field">
+          <label>Passes (for cutting)</label>
+          <input type="number" id="inpPasses" min="1" max="12" step="1" value="1" />
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between;">
+        <div class="muted" id="estSummary">Est. time: —</div>
+        <button class="btn" style="padding:4px 10px;font-size:12px" onclick="applyLaserParams()">Apply Params</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER: 55x55 Bed Preview + Design Generator / Upload -->
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card">
+      <h2>
+        <span>55 × 55 mm Bed Preview</span>
+        <span class="muted" id="designSummary">Empty bed</span>
+      </h2>
+      <div class="bed-wrap">
+        <canvas id="bedCanvas" width="550" height="550"></canvas>
+      </div>
+      <div class="place-bar">
+        <div class="field">
+          <label>X Offset (mm)</label>
+          <input type="number" id="plX" min="1" max="49" step="0.5" placeholder="—" onchange="applyPlacementInputs()" />
+        </div>
+        <div class="field">
+          <label>Y Offset (mm)</label>
+          <input type="number" id="plY" min="1" max="49" step="0.5" placeholder="—" onchange="applyPlacementInputs()" />
+        </div>
+        <div class="field">
+          <label>Width (mm)</label>
+          <input type="number" id="plW" min="5" max="52" step="0.5" placeholder="—" onchange="applyPlacementInputs()" />
+        </div>
+        <div class="field">
+          <label>Height (mm)</label>
+          <input type="number" id="plH" min="5" max="52" step="0.5" placeholder="—" onchange="applyPlacementInputs()" />
+        </div>
+        <button class="btn" style="padding:5px 9px;font-size:12px" onclick="centerOnBed()">Center</button>
+        <button class="btn" style="padding:5px 9px;font-size:12px" onclick="clearBed()" title="Clear bed">Clear</button>
+      </div>
+      <div class="row" style="justify-content:space-between; font-size:11.5px; color:var(--muted);">
+        <span>Click layer to select • Drag to move • Corners to resize</span>
+        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--text);">
+          <input type="checkbox" id="chkSnap" checked /> Snap 0.5 mm
+        </label>
+        <span id="boundsText">Bounds: —</span>
+      </div>
+      <div id="layersBar" class="layers-bar"></div>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('image', this)">Add Image</button>
+        <button class="tab" onclick="switchTab('text', this)">Add Text</button>
+        <button class="tab" onclick="switchTab('gcode', this)">Upload G-code</button>
+      </div>
+
+      <!-- Tab 1: Image Upload -->
+      <div id="tab-image" class="tab-pane active">
+        <div class="field">
+          <label>Choose PNG / JPG / BMP / WebP (adds as a new layer — keeps existing text &amp; images!)</label>
+          <input type="file" id="imgFile" accept="image/*" onchange="if(this.files.length) addImageLayer()" />
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label>Initial Max Width (mm)</label>
+            <input type="number" id="imgW" min="5" max="52" value="34" />
+          </div>
+          <div class="field">
+            <label>Initial Max Height (mm)</label>
+            <input type="number" id="imgH" min="5" max="52" value="34" />
+          </div>
+          <div class="field">
+            <label>Threshold (1–254)</label>
+            <input type="number" id="imgThresh" min="1" max="254" value="140" onchange="updateSelectedImageOpts()" />
+          </div>
+          <div class="field" style="justify-content:center;">
+            <label style="display:flex;align-items:center;gap:6px;color:var(--text);">
+              <input type="checkbox" id="imgInvert" onchange="updateSelectedImageOpts()" /> Invert selected image
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;color:var(--text);">
+              <input type="checkbox" id="imgDither" onchange="updateSelectedImageOpts()" /> Floyd-Steinberg Dither
+            </label>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="addImageLayer()">+ Add Image Layer</button>
+      </div>
+
+      <!-- Tab 2: Add Text -->
+      <div id="tab-text" class="tab-pane">
+        <div class="field">
+          <label>Text to Engrave (adds as its own draggable layer — keeps images!)</label>
+          <textarea id="txtInput" placeholder="Type your text here...&#10;(Press Enter for multiple lines)"></textarea>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label>Font</label>
+            <select id="txtFont"></select>
+          </div>
+          <div class="field">
+            <label>Frame / Border</label>
+            <select id="txtBorder">
+              <option value="none" selected>None (Text Only)</option>
+              <option value="box">Single Rounded Box</option>
+              <option value="double">Double Frame</option>
+              <option value="western">Western Stitched Plaque</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Width (mm, max 52)</label>
+            <input type="number" id="txtWidth" min="5" max="52" step="1" value="36" />
+          </div>
+          <div class="field">
+            <label>Height (mm, max 52)</label>
+            <input type="number" id="txtHeight" min="5" max="52" step="1" value="14" />
+          </div>
+          <div class="field">
+            <label>Alignment</label>
+            <select id="txtAlign">
+              <option value="center" selected>Center</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Letter Spacing (mm)</label>
+            <input type="number" id="txtSpacing" min="0" max="3" step="0.1" value="0.2" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" style="flex:1" onclick="addTextLayer()">+ Add New Text Layer</button>
+          <button class="btn" id="btnUpdateText" style="flex:1;display:none" onclick="updateSelectedTextLayer()">Update Selected Text</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Raw G-code Upload -->
+      <div id="tab-gcode" class="tab-pane">
+        <div class="field">
+          <label>Upload .gcode / .nc file (validated against 55 × 55 mm bed)</label>
+          <input type="file" id="gcFile" accept=".gcode,.nc,.gc,.txt" />
+        </div>
+        <button class="btn btn-primary" onclick="uploadGcode()">Load G-code File</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Keepalive, Job Control, Jog & Console -->
+  <div style="display:flex; flex-direction:column; gap:14px;">
+
+    <!-- Keepalive Card -->
+    <div class="card">
+      <h2><span>Keepalive &amp; Anti-Sleep</span></h2>
+      <div class="ka-card">
+        <div class="switch-row">
+          <div>
+            <div style="font-weight:600">USB + Host Sleep Keepalive</div>
+            <div class="muted" style="font-size:11px">Prevents laptop suspend &amp; keeps GRBL link active</div>
+          </div>
+          <input type="checkbox" id="kaToggle" checked onchange="toggleKeepalive()" style="width:18px;height:18px;cursor:pointer;" />
+        </div>
+        <div class="ka-meta">
+          <span>USB Pings: <strong id="kaPings">0</strong></span>
+          <span>Host Lock: <strong id="kaInhibit">—</strong></span>
+          <span>Screen WakeLock: <strong id="kaWakeLock">—</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Job Execution Card -->
+    <div class="card">
+      <h2>
+        <span>Job Control</span>
+        <span class="muted" id="jobPhase">idle</span>
+      </h2>
+      <div class="progress-track"><div id="progBar" class="progress-bar"></div></div>
+      <div class="stats-grid">
+        <div class="stat"><div class="k">Progress</div><div class="v" id="stPct">0%</div></div>
+        <div class="stat"><div class="k">Elapsed</div><div class="v" id="stElapsed">0s</div></div>
+        <div class="stat"><div class="k">ETA</div><div class="v" id="stEta">—</div></div>
+      </div>
+      <div class="muted" id="jobMsg" style="min-height:16px"></div>
+
+      <div class="row" style="justify-content:space-between;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="chkHomeFirst" checked /> Home ($H) before start
+        </label>
+        <div class="row" style="gap:4px;">
+          <span class="muted" style="font-size:11px">Resume Y:</span>
+          <input type="number" id="inpStartY" placeholder="0" step="0.5" style="width:68px;padding:3px 6px;font-size:12px" title="Optional Y mm to resume from" />
+        </div>
+      </div>
+
+      <div class="row">
+        <button class="btn" style="flex:1" onclick="runAction('frame')" id="btnFrame">Frame Preview (S15)</button>
+        <button class="btn" style="flex:1" onclick="runAction('swatch')" id="btnSwatch">Test Swatch</button>
+      </div>
+      <button class="btn btn-green" style="width:100%;padding:10px;font-size:14px" onclick="runAction('engrave')" id="btnEngrave">
+        ▶ Start Engrave / Cut
+      </button>
+      <div class="row">
+        <button class="btn btn-amber" style="flex:1" onclick="postApi('/api/pause')" id="btnPause">⏸ Pause (!)</button>
+        <button class="btn btn-primary" style="flex:1" onclick="postApi('/api/resume')" id="btnResume">▶ Resume (~)</button>
+      </div>
+    </div>
+
+    <!-- Machine & Jog Controls -->
+    <div class="card">
+      <h2>
+        <span>Machine &amp; Jog</span>
+        <select id="jogStep" style="width:82px;padding:2px 6px;font-size:12px">
+          <option value="1">1 mm</option>
+          <option value="5" selected>5 mm</option>
+          <option value="10">10 mm</option>
+        </select>
+      </h2>
+      <div class="row">
+        <button class="btn" style="flex:1" onclick="postApi('/api/home')">Home ($H)</button>
+        <button class="btn" style="flex:1" onclick="postApi('/api/unlock')">Unlock ($X)</button>
+        <button class="btn" style="flex:1" onclick="postApi('/api/zero')">Zero (G92)</button>
+      </div>
+      <div class="jog-grid">
+        <div></div>
+        <button class="btn" onclick="jog(0, 1)">↑</button>
+        <div></div>
+        <button class="btn" onclick="jog(-1, 0)">←</button>
+        <button class="btn" style="font-size:11px" onclick="postApi('/api/home')">⌂</button>
+        <button class="btn" onclick="jog(1, 0)">→</button>
+        <div></div>
+        <button class="btn" onclick="jog(0, -1)">↓</button>
+        <div></div>
+      </div>
+    </div>
+
+    <!-- Live GRBL Console -->
+    <div class="card">
+      <h2><span>GRBL Console</span></h2>
+      <div id="consoleBox" class="console"></div>
+      <div class="row">
+        <input type="text" id="rawCmd" placeholder="Send GRBL command (e.g. $$, $I, ?)" style="flex:1" onkeydown="if(event.key==='Enter') sendRaw()" />
+        <button class="btn" onclick="sendRaw()">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
