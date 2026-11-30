@@ -74,3 +74,9 @@ You can also inspect status or stream G-code directly from the command line:
 - **Never laser PVC, vinyl, or polycarbonate** — lasering PVC releases toxic chlorine gas and corrodes optics/electronics.
 - Always engrave/cut with **good ventilation** and never leave the engraver unattended, especially during multi-pass cutting without air assist.
 - A 450 nm blue diode cannot cut or engrave clear, white, or light-blue acrylic.
+
+## License
+
+This project is released under the [MIT License](LICENSE) — provided **"AS IS"**, without warranty of any kind. You are responsible for operating your laser engraver safely.
+
+Bundled fonts (`Bevan-Regular.ttf`, `AlfaSlabOne-Regular.ttf`) are distributed under the SIL Open Font License 1.1.
