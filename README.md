@@ -40,8 +40,6 @@ with canned JSON, so the page can be exercised without hardware.
 
 This config UI is for firmware based on **Grbl_Esp32**, the ESP32 port of Grbl by
 Bart Dring ([bdring/Grbl_Esp32](https://github.com/bdring/Grbl_Esp32), GPL-3.0).
-Hanboost's T1 firmware is built on it, so the `[ESP400]` / `[ESP401]` settings API
-and the setting names used here are the firmware's own.
 
 See Hanboost's developer documentation for the machines themselves, in particular
 the [G-code reference](https://github.com/Hanboost/T1-Developer-Resources/blob/main/docs/gcode-reference.md)
