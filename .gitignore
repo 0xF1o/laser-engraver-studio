@@ -1,18 +1,16 @@
-# Python virtual environment & caches
-.venv/
+# Python leftovers
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Generated runtime engraving artifacts
-engrave.gcode
-frame_preview.gcode
-test_swatch.gcode
-bitmap_mask.png
-preview_engraving.png
 
 # OS / editor artifacts
 .DS_Store
 *.swp
 .vscode/
 .idea/
+
+# Local runtime artifacts
+*.gcode
+!test/*.gcode
+
+# Agent harness state
+.pi/
