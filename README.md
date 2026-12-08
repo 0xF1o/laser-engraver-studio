@@ -53,4 +53,4 @@ python3 -m http.server 8765
 
 [MIT](LICENSE), provided **"AS IS"** without warranty of any kind. You are responsible for operating your laser engraver safely.
 
-Vendored from the hosted edition by Nic Burkinshaw (MIT, Copyright (c) 2026) — see `VENDORED.md`. Bundled fonts are under the SIL Open Font License 1.1.
+Based on the hosted edition by Nic Burkinshaw (MIT, Copyright (c) 2026) and modified by 0xF1o — see `VENDORED.md` for the list of changes. Bundled fonts are under the SIL Open Font License 1.1.

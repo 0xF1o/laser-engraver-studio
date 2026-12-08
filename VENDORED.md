@@ -7,7 +7,7 @@ third-party code.
 - **Source:** https://nicthegeek.com/laser-studio/ (files `index.html`, `studio.js`, `studio.css`, `fonts/*`, `favicon.svg`)
 - **Author:** Nic Burkinshaw (https://github.com/nicbkw)
 - **Vendored on:** 2026-12-08
-- **License:** MIT — see `LICENSE` (Copyright (c) 2026 Nic Burkinshaw)
+- **License:** MIT — see `LICENSE` (Copyright (c) 2026 Nic Burkinshaw; modifications Copyright (c) 2026 0xF1o)
 - **Fonts:** Space Grotesk, JetBrains Mono, Bevan, Alfa Slab One — SIL Open Font License 1.1
 
 The upstream source repository for this edition is private, so there is no
