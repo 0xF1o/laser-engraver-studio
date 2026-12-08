@@ -23,6 +23,9 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
   it can be dragged, resized, combined with images and text, and re-engraved like any other layer. Cost is
   the transfer: ~188 KB takes about 17 s at 115200, so imports are capped at 512 KB and the
   dialog states the estimate.
+  **A line longer than 255 characters stops the read** (`readFileLine()` returns false, which
+  ends the loop), so everything after it is lost. The import compares what came back against
+  the size the card reported and says so loudly; re-export with one move per line to fix it.
 - **Always-visible estimate** — the start button carries the whole-drawing time as `hh:mm:ss`,
   so it is readable without reading the summary line.
 - **10 material presets** calibrated for the 1.6 W head, with editable feed, power, resolution, pass count and laser mode.

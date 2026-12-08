@@ -1790,6 +1790,18 @@ async function importSdFile(name, size) {
   } catch (err) {
     return notify(err.message);
   }
+  // readFileLine() stops at 255 characters and returns false, which ends the
+  // whole read - everything after a long line is silently lost. Compare what
+  // came back against the size the card reported.
+  const readBytes = lines.reduce((n, l) => n + l.length + 2, 0);
+  const truncated = size > 0 && readBytes < size * 0.9;
+  if (truncated) {
+    notify(`${name.replace(/^\//, "")}: only ${humanSize(readBytes)} of ${humanSize(size)} came back `
+      + "\u2014 a line over 255 characters stops the read, so the drawing will be incomplete.", "error");
+    addLog(`${name}: read stopped early (${readBytes}/${size} bytes). Re-export the file with `
+      + "shorter lines, e.g. one move per line.", "error");
+  }
+
   const path = parseToolpath(lines);
   if (!path) return notify("No G0/G1 moves found in that file", "warn");
 

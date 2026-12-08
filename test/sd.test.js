@@ -38,6 +38,7 @@ function fakePort(state = "Idle") {
 }
 
 function resetState() {
+  appState.logs.length = 0;
   appState.sd = { files: [], job: null, preview: null };
   appState.job = { active: false, phase: "idle", acked: 0, total: 0, percent: 0, elapsedS: 0, etaS: 0, message: "" };
 }
@@ -325,4 +326,46 @@ test("importSdFile: a file placed off the bed is moved on, and says so", async (
   const layer = appState.layers[0];
   assert.ok(layer.offset_x >= 1, `offset_x ${layer.offset_x}`);
   assert.ok(appState.logs.some((l) => /outside the usable bed/.test(l.msg)), "should warn");
+});
+
+test("importSdFile: warns when the read stopped short of the file size", async () => {
+  resetState();
+  appState.layers = [];
+  // the card says 696 bytes but the firmware only returns part of it
+  grbl.connected = true;
+  grbl.state = "Idle";
+  grbl.writer = {
+    write(chunk) {
+      const line = new TextDecoder().decode(chunk).trim();
+      const reply = line.startsWith("[ESP221]")
+        ? ["G21", "G90", "G0 X8 Y20", "G1 X28 Y20", "ok"]
+        : line === "?" ? ["<Idle|WPos:0,0,0|FS:0,0>"] : ["ok"];
+      setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
+      return Promise.resolve();
+    },
+  };
+  global.confirm = () => true;
+  await s.importSdFile("/short.nc", 696);
+  assert.ok(appState.logs.some((l) => /read stopped early/.test(l.msg)), "should report the truncation");
+});
+
+test("importSdFile: a complete read raises no truncation warning", async () => {
+  resetState();
+  appState.layers = [];
+  grbl.connected = true;
+  grbl.state = "Idle";
+  grbl.writer = {
+    write(chunk) {
+      const line = new TextDecoder().decode(chunk).trim();
+      const reply = line.startsWith("[ESP221]")
+        ? ["G21", "G90", "G0 X8 Y20", "G1 X28 Y20", "ok"]
+        : line === "?" ? ["<Idle|WPos:0,0,0|FS:0,0>"] : ["ok"];
+      setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
+      return Promise.resolve();
+    },
+  };
+  global.confirm = () => true;
+  // those 4 lines are 33 bytes including CRLF, which is what the card reports
+  await s.importSdFile("/ok.nc", 33);
+  assert.ok(!appState.logs.some((l) => /read stopped early/.test(l.msg)));
 });
