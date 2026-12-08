@@ -36,6 +36,20 @@ form belongs to `$settings`.
 `test/fake-device.html` is a stand-in controller that answers the same commands
 with canned JSON, so the page can be exercised without hardware.
 
+### The firmware behind it
+
+The controller runs **Grbl_Esp32**, Bart Dring's ESP32 port of Grbl
+([bdring/Grbl_Esp32](https://github.com/bdring/Grbl_Esp32), GPL-3.0). Hanboost
+rebranded it — the `[PRODUCER:THMG LS WIFI V1.1]` banner and a `THMG`-set version
+string — and it carries MakerBase/MKS DLC32 lineage. The `[ESP...]` command set
+and the setting names used by `config.html` come from that project, not from
+anything Hanboost documents.
+
+Hanboost publishes only a Beta binary and states that the firmware's source and
+licence are still unconfirmed, so treat the vendor docs as illustrative. This
+project is not affiliated with Hanboost or with Grbl_Esp32, and nothing here
+flashes firmware.
+
 ## Deploy
 
 The repository root is the site. On Netlify or Cloudflare Pages: no build command, publish directory `/` (the default).

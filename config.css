@@ -195,4 +195,19 @@ input[type="text"], input[type="password"], input[type="number"], select {
 .studio-footer a { color: #93c5fd; text-decoration: none; }
 .studio-footer a:hover { text-decoration: underline; }
 
+.card a { color: #93c5fd; text-decoration: none; }
+.card a:hover { text-decoration: underline; }
+
+details.muted-sm summary { cursor: pointer; color: #93c5fd; }
+details.muted-sm ul { margin: 8px 0 0; padding-left: 20px; }
+details.muted-sm li { margin-bottom: 5px; }
+code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
 .hidden { display: none !important; }
