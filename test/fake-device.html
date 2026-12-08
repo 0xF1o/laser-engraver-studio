@@ -33,6 +33,10 @@ window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
     const reply = a => { rx.push(...a.map(t=>enc.encode(t+"\r\n"))); };
     if (line==="[ESP400]") { const j = JSONLINES.slice(); j[j.length-1] = j[j.length-1] + "ok"; reply(j); }
     else if (line==="[ESP115]") reply(["ON","ok"]);
+    else if (line==="[ESP210]") reply(["[FILE:/DLC32001.nc|SIZE:49082]","[FILE:/th965067.nc|SIZE:188511]","[FILE:/cfg.g|SIZE:41]","[SD Free:3.69 GB Used:480.00 KB Total:3.69 GB]","ok"]);
+    else if (line==="[ESP720]") reply(["SPIFFS Total:1.00 MB Used:64.00 KB","ok"]);
+    else if (line.startsWith("[ESP215]")) { const n = line.slice(8); reply([n + " deleted","ok"]); }
+    else if (line.startsWith("[ESP701]")) reply(["[ESP401]P=Sta/Password T=S V=hidden!pass","ok"]);
     else if (line==="[ESP410]") reply(["{\"AP_LIST\":[","{\"SSID\":\"HomeNet\",","\"SIGNAL\":\"100\",","\"IS_PROTECTED\":\"1\"","},","{\"SSID\":\"DIRECT-5F-HP Color LJ 3302\",","\"SIGNAL\":\"32\",","\"IS_PROTECTED\":\"1\"","},","{\"SSID\":\"Guest\",","\"SIGNAL\":\"12\",","\"IS_PROTECTED\":\"0\"","}","]}","ok"]);
     else if (/^\$[A-Za-z]/.test(line)) { const k = line.slice(1); reply([k + "=" + store[k], "ok"]); }
     else if (line==="$I") reply(["[PRODUCER:THMG LS WIFI V1.1]","[V1.0.6(8M.H35.20261006)]","[VER:1.1h.20261006:]","[OPT:VPH,63,512]","[MSG:Using machine:THMG L1 MINI V1.3]","[MSG:Mode=AP:SSDI=hanboost_41066:IP=192.168.4.1:MAC=E0-8C-FE-10-6A-A1]","ok"]);
@@ -90,6 +94,38 @@ window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
     </details>
     <div id="settingsForm" class="settings"></div>
   </section>
+  <section class="card">
+    <h2>
+      <span>SD card</span>
+      <button id="btnListSd" class="btn btn-sm" type="button" disabled>List</button>
+    </h2>
+    <div class="muted-sm" id="sdSummary"></div>
+    <div id="sdFiles" class="file-list"><p class="muted-sm">Press List to read the card.</p></div>
+    <p class="muted-sm">
+      The card is where uploaded G-code lives. Upload over WiFi to <code>/upload</code>;
+      there is no serial command to write files.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2><span>Internal flash (SPIFFS)</span></h2>
+    <div class="row">
+      <button id="btnSpiffsInfo" class="btn btn-sm" type="button" disabled>Size</button>
+      <button id="btnSpiffsFormat" class="btn btn-sm btn-danger" type="button" disabled>Format</button>
+      <span class="muted-sm" id="spiffsInfo"></span>
+    </div>
+    <div class="row">
+      <input type="text" id="spiffsName" class="flex-1" placeholder="File name, e.g. cfg.g">
+      <button id="btnSpiffsShow" class="btn btn-sm" type="button" disabled>Show</button>
+      <button id="btnSpiffsRun" class="btn btn-sm" type="button" disabled>Run</button>
+    </div>
+    <p class="muted-sm">
+      SPIFFS is the small internal partition &mdash; the web UI's Files page writes here.
+      It cannot be listed over serial, so type the name. Run executes the file line by line,
+      which is how a value with realtime characters can still be set.
+    </p>
+  </section>
+
   <section class="card"><h2><span>Console</span></h2>
     <div id="consoleBox" class="console"></div>
     <div class="row"><input type="text" id="rawCmd" class="flex-1" placeholder="raw"><button id="btnSendRaw" class="btn" type="button" disabled>Send</button></div>

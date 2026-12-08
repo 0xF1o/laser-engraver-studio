@@ -303,6 +303,149 @@ function parseApList(lines) {
     .sort((a, b) => b.signal - a.signal);
 }
 
+// Pure: [ESP210] answers with [FILE:/name|SIZE:1234] lines then a
+// [SD Free:3.69 GB Used:480.00 KB Total:3.69 GB] summary, then ok.
+function parseSdList(lines) {
+  const files = [];
+  let summary = null;
+  for (const line of lines) {
+    const f = /^\[FILE:(.*?)\|SIZE:(\d+)\]$/.exec(line);
+    if (f) {
+      files.push({ name: f[1], size: Number(f[2]) });
+      continue;
+    }
+    const s = /^\[SD Free:(.*?) Used:(.*?) Total:(.*?)\]$/.exec(line);
+    if (s) summary = { free: s[1], used: s[2], total: s[3] };
+  }
+  return { files, summary };
+}
+
+function humanSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1048576).toFixed(2)} MB`;
+  return `${(bytes / 1073741824).toFixed(2)} GB`;
+}
+
+// --- file manager --------------------------------------------------------
+
+let sdFiles = [];
+let sdSummary = null;
+
+function renderSdList(host) {
+  host.textContent = "";
+  if (!sdFiles.length) {
+    const p = document.createElement("p");
+    p.className = "muted-sm";
+    p.textContent = sdSummary ? "No files on the card." : "Press List to read the card.";
+    host.appendChild(p);
+    return;
+  }
+  for (const f of sdFiles) {
+    const row = document.createElement("div");
+    row.className = "file-row";
+
+    const name = document.createElement("span");
+    name.className = "file-name";
+    name.textContent = f.name;
+    name.title = f.name;
+    row.appendChild(name);
+
+    const size = document.createElement("span");
+    size.className = "file-size";
+    size.textContent = humanSize(f.size);
+    row.appendChild(size);
+
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "btn btn-sm";
+    run.textContent = "Run";
+    run.title = "Stream this file from the card";
+    run.addEventListener("click", async () => {
+      if (!confirm(`Run "${f.name}" from the SD card?\n\nThis starts the job on the machine.`)) return;
+      try {
+        await esp.command(`[ESP220]${f.name}`, 6000);
+        addLog(`Started ${f.name}`, "ok");
+      } catch (err) { addLog(err.message, "error"); }
+    });
+    row.appendChild(run);
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn btn-sm btn-danger";
+    del.textContent = "Delete";
+    del.addEventListener("click", async () => {
+      if (!confirm(`Delete "${f.name}" from the SD card?\n\nThis cannot be undone.`)) return;
+      try {
+        await esp.command(`[ESP215]/${f.name}`, 6000);
+        addLog(`Deleted ${f.name}`, "ok");
+        await listSd();
+      } catch (err) { addLog(err.message, "error"); }
+    });
+    row.appendChild(del);
+    host.appendChild(row);
+  }
+}
+
+async function listSd() {
+  const host = $("sdFiles");
+  try {
+    const parsed = parseSdList(await esp.command("[ESP210]", 8000));
+    sdFiles = parsed.files;
+    sdSummary = parsed.summary;
+    renderSdList(host);
+    $("sdSummary").textContent = sdSummary
+      ? `${sdFiles.length} file${sdFiles.length === 1 ? "" : "s"} \u00b7 ${sdSummary.free} free of ${sdSummary.total}`
+      : "";
+    addLog(`SD card: ${sdFiles.length} file(s)`, "ok");
+  } catch (err) {
+    addLog(err.message, "error");
+  }
+}
+
+async function spiffsInfo() {
+  try {
+    const lines = await esp.command("[ESP720]", 5000);
+    const out = lines.filter((l) => l !== "ok").join(" ");
+    $("spiffsInfo").textContent = out || "(no reply)";
+    addLog("SPIFFS: " + out, "info");
+  } catch (err) { addLog(err.message, "error"); }
+}
+
+async function spiffsRun(name) {
+  if (!name) return addLog("Enter a file name first", "warn");
+  try {
+    await esp.command(`[ESP700]${name}`, 8000);
+    addLog(`Ran ${name} from SPIFFS`, "ok");
+  } catch (err) { addLog(err.message, "error"); }
+}
+
+async function spiffsShow(name) {
+  if (!name) return addLog("Enter a file name first", "warn");
+  try {
+    const lines = await esp.command(`[ESP701]${name}`, 6000);
+    const body = lines.filter((l) => l !== "ok").join("\n");
+    $("spiffsInfo").textContent = body || "(empty file)";
+    addLog(`Showed ${name}`, "info");
+  } catch (err) { addLog(err.message, "error"); }
+}
+
+async function spiffsFormat() {
+  const typed = prompt(
+    "Format the internal SPIFFS partition?\n\n"
+    + "This erases every file stored there (the web UI's own files too, if any). "
+    + "It does NOT touch the SD card.\n\n"
+    + "Type FORMAT to confirm:"
+  );
+  if (typed === null) return;
+  if (typed.trim().toUpperCase() !== "FORMAT") return addLog("Format cancelled", "warn");
+  try {
+    await esp.command("[ESP710]FORMAT", 15000);
+    addLog("SPIFFS formatted", "ok");
+    await spiffsInfo();
+  } catch (err) { addLog(err.message, "error"); }
+}
+
 // --- scan UI -------------------------------------------------------------
 
 let lastScan = [];
@@ -626,7 +769,8 @@ function updateUI() {
   $("connDot").className = "dot " + (conn ? "ok" : "err");
   $("connText").textContent = conn ? "USB Connected" : "USB Disconnected";
   $("btnConn").textContent = conn ? "Disconnect" : "Connect USB";
-  for (const id of ["btnRead", "btnRadioOn", "btnRadioOff", "btnRestart", "btnSendRaw"]) $(id).disabled = !conn;
+  for (const id of ["btnRead", "btnRadioOn", "btnRadioOff", "btnRestart", "btnSendRaw",
+    "btnListSd", "btnSpiffsInfo", "btnSpiffsFormat", "btnSpiffsShow", "btnSpiffsRun"]) $(id).disabled = !conn;
 }
 
 function wire() {
@@ -653,6 +797,13 @@ function wire() {
     }
     updateUI();
   });
+
+  $("btnListSd").addEventListener("click", listSd);
+  $("btnSpiffsInfo").addEventListener("click", spiffsInfo);
+  $("btnSpiffsFormat").addEventListener("click", spiffsFormat);
+  $("btnSpiffsShow").addEventListener("click", () => spiffsShow($("spiffsName").value.trim()));
+  $("btnSpiffsRun").addEventListener("click", () => spiffsRun($("spiffsName").value.trim()));
+  $("spiffsName").addEventListener("keydown", (ev) => { if (ev.key === "Enter") spiffsShow($("spiffsName").value.trim()); });
 
   $("btnRead").addEventListener("click", async () => {
     try {

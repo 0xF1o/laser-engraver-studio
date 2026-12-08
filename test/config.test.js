@@ -264,3 +264,39 @@ test("parseApList: an empty scan is not an error", () => {
 test("parseApList: rejects a non-JSON reply", () => {
   assert.throws(() => c.parseApList(["error:3"]), /Could not parse the scan reply/);
 });
+
+// Verbatim shape of a real [ESP210] reply.
+const SD_LIST = [
+  "[FILE:/DLC32001.nc|SIZE:49082]",
+  "[FILE:/th965067.nc|SIZE:188511]",
+  "[FILE:/th002995.nc|SIZE:188236]",
+  "[SD Free:3.69 GB Used:480.00 KB Total:3.69 GB]",
+  "ok",
+];
+
+test("parseSdList: extracts names, sizes and the space summary", () => {
+  const { files, summary } = c.parseSdList(SD_LIST);
+  assert.equal(files.length, 3);
+  assert.deepEqual(files[0], { name: "/DLC32001.nc", size: 49082 });
+  assert.deepEqual(summary, { free: "3.69 GB", used: "480.00 KB", total: "3.69 GB" });
+});
+
+test("parseSdList: an empty card is not an error", () => {
+  const { files, summary } = c.parseSdList(["[SD Free:3.69 GB Used:0 B Total:3.69 GB]", "ok"]);
+  assert.deepEqual(files, []);
+  assert.equal(summary.free, "3.69 GB");
+});
+
+test("parseSdList: no card means no summary and no files", () => {
+  const { files, summary } = c.parseSdList(["No SD Card", "error:60"]);
+  assert.deepEqual(files, []);
+  assert.equal(summary, null);
+});
+
+test("humanSize: matches the firmware's own formatting closely enough", () => {
+  assert.equal(c.humanSize(41), "41 B");
+  assert.equal(c.humanSize(1024), "1.00 KB");
+  assert.equal(c.humanSize(49082), "47.93 KB");
+  assert.equal(c.humanSize(188511), "184.09 KB");
+  assert.equal(c.humanSize(3.69 * 1024 * 1024 * 1024), "3.69 GB");
+});

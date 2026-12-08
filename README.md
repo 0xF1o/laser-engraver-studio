@@ -28,6 +28,12 @@ them back with `[ESP401]P=<name> T=<type> V=<value>`. Values are stored in the
 ESP32's NVS, so they survive a power cycle; **Restart controller** (`[ESP444]RESTART`)
 applies them.
 
+There are also file panels: the **SD card** can be listed, run (`[ESP220]`) and deleted
+(`[ESP215]`), and the **internal SPIFFS** partition can be sized (`[ESP720]`), shown
+(`[ESP701]`), run (`[ESP700]`) and formatted (`[ESP710]`, behind a type-FORMAT
+confirmation). SPIFFS cannot be listed over serial — the firmware only exposes its
+listing as an HTTP endpoint — so files there are addressed by name.
+
 It also exposes the radio switch directly: `[ESP115]` queries the state and
 `[ESP115]ON` / `[ESP115]OFF` toggles it at runtime. Note the value goes *after*
 the closing bracket — `[ESP115=OFF]` is rejected with `error:3`, because the `=`

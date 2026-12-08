@@ -108,6 +108,38 @@
   </section>
 
   <section class="card">
+    <h2>
+      <span>SD card</span>
+      <button id="btnListSd" class="btn btn-sm" type="button" disabled>List</button>
+    </h2>
+    <div class="muted-sm" id="sdSummary"></div>
+    <div id="sdFiles" class="file-list"><p class="muted-sm">Press List to read the card.</p></div>
+    <p class="muted-sm">
+      The card is where uploaded G-code lives. Upload over WiFi to <code>/upload</code>;
+      there is no serial command to write files.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2><span>Internal flash (SPIFFS)</span></h2>
+    <div class="row">
+      <button id="btnSpiffsInfo" class="btn btn-sm" type="button" disabled>Size</button>
+      <button id="btnSpiffsFormat" class="btn btn-sm btn-danger" type="button" disabled>Format</button>
+      <span class="muted-sm" id="spiffsInfo"></span>
+    </div>
+    <div class="row">
+      <input type="text" id="spiffsName" class="flex-1" placeholder="File name, e.g. cfg.g">
+      <button id="btnSpiffsShow" class="btn btn-sm" type="button" disabled>Show</button>
+      <button id="btnSpiffsRun" class="btn btn-sm" type="button" disabled>Run</button>
+    </div>
+    <p class="muted-sm">
+      SPIFFS is the small internal partition &mdash; the web UI's Files page writes here.
+      It cannot be listed over serial, so type the name. Run executes the file line by line,
+      which is how a value with realtime characters can still be set.
+    </p>
+  </section>
+
+  <section class="card">
     <h2><span>Console</span></h2>
     <div id="consoleBox" class="console"></div>
     <div class="row">

@@ -228,6 +228,24 @@ input.invalid, .secret input.invalid {
   font-size: 11px;
 }
 
+.btn-danger { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+.btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.16); border-color: var(--red); }
+
+.file-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  font-size: 12.5px;
+}
+.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.file-size { color: var(--muted); font-size: 11px; white-space: nowrap; }
+#spiffsInfo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .scan {
   margin-bottom: 2px;
   display: flex;
