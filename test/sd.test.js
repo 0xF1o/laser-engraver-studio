@@ -208,23 +208,26 @@ test("parseToolpath: keeps a modal axis from the previous line", () => {
   assert.deepEqual(path.bounds, { minX: 0, maxX: 5, minY: 0, maxY: 9 });
 });
 
-test("previewSdFile: refuses files too big to read over serial", async () => {
+test("importSdFile: refuses files too big to read over serial", async () => {
   resetState();
   fakePort("Idle");
-  await s.previewSdFile("/big.nc", 2 * 1024 * 1024);
-  assert.equal(appState.sd.preview, null);
+  appState.layers = [];
+  await s.importSdFile("/big.nc", 2 * 1024 * 1024);
+  assert.equal(appState.layers.length, 0);
 });
 
-test("previewSdFile: refuses while a job is running", async () => {
+test("importSdFile: refuses while a job is running", async () => {
   resetState();
   fakePort("Idle");
+  appState.layers = [];
   appState.job.active = true;
-  await s.previewSdFile("/x.nc", 100);
-  assert.equal(appState.sd.preview, null);
+  await s.importSdFile("/x.nc", 100);
+  assert.equal(appState.layers.length, 0);
 });
 
-test("previewSdFile: reads the file, parses it and stores the preview", async () => {
+test("importSdFile: reads the file and adds it as a gcode layer", async () => {
   resetState();
+  appState.layers = [];
   const written = [];
   grbl.connected = true;
   grbl.state = "Idle";
@@ -238,15 +241,41 @@ test("previewSdFile: reads the file, parses it and stores the preview", async ()
     },
   };
   global.confirm = () => true;
-  await s.previewSdFile("/job.nc", 400);
+  await s.importSdFile("/job.nc", 400);
+
   assert.ok(written.includes("[ESP221]/job.nc"), written.join("|"));
-  assert.ok(appState.sd.preview, "preview should be stored");
-  assert.equal(appState.sd.preview.name, "/job.nc");
-  assert.equal(appState.sd.preview.moves, 5);
+  assert.equal(appState.layers.length, 1);
+  const layer = appState.layers[0];
+  assert.equal(layer.kind, "gcode");
+  assert.equal(layer.title, "job.nc");
+  assert.equal(layer.source.moves, 5);
+  // the toolpath's 8x5 mm extent is scaled up to fit the bed
+  assert.ok(layer.width_mm > 0 && layer.height_mm > 0);
+  assert.ok(Math.abs(layer.width_mm / layer.height_mm - 8 / 5) < 0.01, "aspect preserved");
 });
 
-test("clearPreview drops it", () => {
-  appState.sd.preview = { name: "/x.nc", segments: [], bounds: {}, moves: 1 };
-  s.clearPreview();
-  assert.equal(appState.sd.preview, null);
+test("importSdFile: leaves the design empty when there are no moves", async () => {
+  resetState();
+  appState.layers = [];
+  grbl.connected = true;
+  grbl.state = "Idle";
+  grbl.writer = {
+    write(chunk) {
+      const line = new TextDecoder().decode(chunk).trim();
+      const reply = line.startsWith("[ESP221]") ? ["G21", "G90", "M5", "ok"] : ["ok"];
+      setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
+      return Promise.resolve();
+    },
+  };
+  global.confirm = () => true;
+  await s.importSdFile("/empty.nc", 100);
+  assert.equal(appState.layers.length, 0);
+});
+
+test("fmtHms: always hh:mm:ss", () => {
+  assert.equal(s.fmtHms(0), "00:00:00");
+  assert.equal(s.fmtHms(5), "00:00:05");
+  assert.equal(s.fmtHms(65), "00:01:05");
+  assert.equal(s.fmtHms(3661), "01:01:01");
+  assert.equal(s.fmtHms(36000), "10:00:00");
 });

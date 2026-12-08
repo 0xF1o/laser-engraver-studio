@@ -184,7 +184,7 @@ const appState = {
   keepaliveEnabled: true,
   keepalivePings: 0,
   wakeLock: null,
-  sd: { files: [], job: null, preview: null }, // listing, running job, previewed toolpath
+  sd: { files: [], job: null }, // card listing, and a job running from the card
   job: {
     active: false,
     phase: "idle",
@@ -1337,8 +1337,54 @@ function rebuildCompositeGcode() {
   appState.estMinutes = Math.round(((estDist / feed) * 1.18) * 10) / 10;
 }
 
+// A G-code layer holds polylines in the file's own mm coordinates plus the
+// bounds they came from; drawing them at 4x and thresholding gives the same
+// crisp mask the text renderer produces.
+function renderGcodeLayer(layer, pxPerMm) {
+  const ss = 4;
+  const tw = Math.max(8, Math.round(layer.width_mm * pxPerMm));
+  const th = Math.max(8, Math.round(layer.height_mm * pxPerMm));
+  const src = layer.source;
+  const spanX = Math.max(0.01, src.bounds.maxX - src.bounds.minX);
+  const spanY = Math.max(0.01, src.bounds.maxY - src.bounds.minY);
+
+  const hi = document.createElement("canvas");
+  hi.width = tw * ss;
+  hi.height = th * ss;
+  const ctx = hi.getContext("2d");
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, hi.width, hi.height);
+  ctx.strokeStyle = "#ffffff";
+  // A hairline at 1x would average away in the downsample; keep it at least
+  // ~1.5 device pixels so the thresholded mask still has a solid line.
+  ctx.lineWidth = Math.max(6, 0.18 * pxPerMm * ss);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (const seg of src.segments) {
+    for (let i = 0; i < seg.length; i++) {
+      const cx = ((seg[i][0] - src.bounds.minX) / spanX) * hi.width;
+      const cy = hi.height - ((seg[i][1] - src.bounds.minY) / spanY) * hi.height;
+      if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    }
+  }
+  ctx.stroke();
+
+  const lo = document.createElement("canvas");
+  lo.width = tw;
+  lo.height = th;
+  const loCtx = lo.getContext("2d", { willReadFrequently: true });
+  loCtx.drawImage(hi, 0, 0, tw, th);
+  const data = loCtx.getImageData(0, 0, tw, th).data;
+  const bits = new Uint8Array(tw * th);
+  // lower threshold than text: an antialiased thin line is never near-white
+  for (let i = 0; i < bits.length; i++) bits[i] = data[i * 4] >= 60 ? 1 : 0;
+  finalizeMask(layer, bits, tw, th);
+}
+
 function renderLayer(layer) {
-  if (layer.kind === "image") renderImageLayer(layer, appState.pxPerMm);
+  if (layer.kind === "gcode") renderGcodeLayer(layer, appState.pxPerMm);
+  else if (layer.kind === "image") renderImageLayer(layer, appState.pxPerMm);
   else renderTextLayer(layer, appState.pxPerMm);
 }
 
@@ -1502,7 +1548,7 @@ function renderLayersBar() {
     chip.addEventListener("click", () => selectLayer(l.id, true));
 
     const label = document.createElement("span");
-    const prefix = l.kind === "image" ? "[IMG]" : "[T]";
+    const prefix = l.kind === "image" ? "[IMG]" : l.kind === "gcode" ? "[NC]" : "[T]";
     label.textContent = `${prefix} ${l.title} (${l.width_mm.toFixed(0)}×${l.height_mm.toFixed(0)})`;
 
     const del = document.createElement("button");
@@ -1581,6 +1627,15 @@ function updateHeaderUI() {
   updateJobUI();
 }
 
+// hh:mm:ss, for the estimate on the start button
+function fmtHms(sec) {
+  const total = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
 function fmtTime(sec) {
   sec = Math.max(0, Math.round(sec || 0));
   const m = Math.floor(sec / 60);
@@ -1646,14 +1701,14 @@ function renderSdList(summary) {
     size.textContent = humanSize(f.size);
     row.appendChild(size);
 
-    const preview = document.createElement("button");
-    preview.type = "button";
-    preview.className = "btn btn-sm";
-    preview.textContent = "Preview";
-    preview.title = "Read the file back over serial and draw it (laser stays off)";
-    preview.disabled = !grbl.connected || appState.job.active;
-    preview.addEventListener("click", () => previewSdFile(f.name, f.size));
-    row.appendChild(preview);
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "btn btn-sm";
+    add.textContent = "Add";
+    add.title = "Read the file back over serial and add it as a layer (laser stays off)";
+    add.disabled = !grbl.connected || appState.job.active;
+    add.addEventListener("click", () => importSdFile(f.name, f.size));
+    row.appendChild(add);
 
     const run = document.createElement("button");
     run.type = "button";
@@ -1667,7 +1722,6 @@ function renderSdList(summary) {
   $("sdSummary").textContent = summary
     ? `${files.length} file${files.length === 1 ? "" : "s"} \u00b7 ${summary.free} free of ${summary.total}`
     : "";
-  $("btnSdClear").classList.toggle("hidden", !appState.sd.preview);
 }
 
 // Pure: G0/G1 moves out of a G-code file, for drawing. Anything without an X
@@ -1714,17 +1768,19 @@ function parseToolpath(lines) {
 }
 
 // [ESP221] prints the whole file over serial; a big one takes tens of seconds.
-async function previewSdFile(name, size) {
+// The result becomes a normal layer, so it can be moved, resized, combined with
+// images and text, and re-engraved - not just looked at.
+async function importSdFile(name, size) {
   if (!grbl.connected) return notify("Connect the engraver first", "warn");
   if (appState.job.active) return notify("A job is running", "warn");
   if (grbl.state !== "Idle" && !grbl.state.startsWith("Alarm")) {
     return notify(`Machine is ${grbl.state}; it must be Idle to read a file`, "warn");
   }
   if (size > 512 * 1024) {
-    return notify(`${humanSize(size)} is too big to read over serial \u2014 keep previews under 512 KB`, "warn");
+    return notify(`${humanSize(size)} is too big to read over serial \u2014 keep imports under 512 KB`, "warn");
   }
   const seconds = Math.ceil((size * 10) / 115200);
-  if (!confirm(`Read "${name}" back over serial to preview it?\n\n`
+  if (!confirm(`Read "${name}" back over serial and add it as a layer?\n\n`
     + `That is ${humanSize(size)}, about ${seconds}s at 115200 baud. The laser stays off.`)) return;
 
   addLog(`Reading ${name} from the SD card (${humanSize(size)})...`, "info");
@@ -1736,15 +1792,38 @@ async function previewSdFile(name, size) {
   }
   const path = parseToolpath(lines);
   if (!path) return notify("No G0/G1 moves found in that file", "warn");
-  appState.sd.preview = { name, ...path };
-  addLog(`${name}: ${path.moves} moves, bounds X[${path.bounds.minX.toFixed(1)}..${path.bounds.maxX.toFixed(1)}] `
-    + `Y[${path.bounds.minY.toFixed(1)}..${path.bounds.maxY.toFixed(1)}]`, "ok");
-  drawBed();
-}
 
-function clearPreview() {
-  appState.sd.preview = null;
-  drawBed();
+  const spanX = Math.max(1, path.bounds.maxX - path.bounds.minX);
+  const spanY = Math.max(1, path.bounds.maxY - path.bounds.minY);
+  const scale = Math.min(MAX_LAYER_MM / spanX, MAX_LAYER_MM / spanY);
+  const box = clampBox({
+    offset_x: (BED_MM - spanX * scale) / 2,
+    offset_y: (BED_MM - spanY * scale) / 2,
+    width_mm: spanX * scale,
+    height_mm: spanY * scale,
+  });
+
+  if (appState.mode === "gcode") {
+    appState.layers = [];
+    appState.rawGcodeTitle = "";
+  }
+  const layer = {
+    id: "nc_" + Math.random().toString(36).slice(2, 9),
+    kind: "gcode",
+    title: name.replace(/^\//, ""),
+    ...box,
+    source: path,
+    maskW: 0,
+    maskH: 0,
+    maskBits: null,
+    previewCanvas: null,
+  };
+  renderGcodeLayer(layer, appState.pxPerMm);
+  appState.layers.push(layer);
+  appState.mode = "layers";
+  selectLayer(layer.id, true);
+  commit();
+  addLog(`${layer.title}: ${path.moves} moves added as a layer`, "ok");
 }
 
 // The firmware runs the file itself ([ESP220]) and closes it on reset, so STOP
@@ -1838,6 +1917,10 @@ function updateJobUI() {
   $("btnSdList").disabled = !conn || j.active;
 
   $("btnEngrave").disabled = !conn || j.active || !hasDesign;
+  const estimate = appState.mode !== "empty" && appState.engraveGcode
+    ? ` \u00b7 ${fmtHms(appState.estMinutes * 60)}`
+    : "";
+  $("btnEngrave").textContent = `\u25b6 Start Engrave / Cut${estimate}`;
   $("btnFrame").disabled = !conn || j.active || !hasDesign;
   $("btnSwatch").disabled = !conn || j.active;
   $("btnPause").disabled = !conn || !j.active;
@@ -1952,7 +2035,7 @@ function drawBed() {
     (BED_MM - 2 * BED_MARGIN_MM) * pxPerMm
   );
 
-  if (!appState.sd.preview && (appState.mode === "empty" || (appState.mode === "layers" && !appState.layers.length))) {
+  if (appState.mode === "empty" || (appState.mode === "layers" && !appState.layers.length)) {
     ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
     ctx.font = '600 15px "Space Grotesk", sans-serif';
     ctx.textAlign = "center";
@@ -1961,37 +2044,6 @@ function drawBed() {
     ctx.fillStyle = "rgba(148, 163, 184, 0.38)";
     ctx.fillText("Add an image and/or text below, then drag to position", W / 2, H / 2 + 14);
     ctx.textAlign = "start";
-  } else if (appState.sd.preview) {
-    const pv = appState.sd.preview;
-    const b = pv.bounds;
-    const rx = b.minX * pxPerMm;
-    const ry = H - b.maxY * pxPerMm;
-    const rw = Math.max(4, (b.maxX - b.minX) * pxPerMm);
-    const rh = Math.max(4, (b.maxY - b.minY) * pxPerMm);
-    ctx.fillStyle = "rgba(56, 189, 248, 0.1)";
-    ctx.fillRect(rx, ry, rw, rh);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 4]);
-    ctx.strokeRect(rx, ry, rw, rh);
-    ctx.setLineDash([]);
-
-    ctx.strokeStyle = "rgba(232, 236, 242, 0.95)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (const seg of pv.segments) {
-      for (let i = 0; i < seg.length; i++) {
-        const cx = seg[i][0] * pxPerMm;
-        const cy = H - seg[i][1] * pxPerMm;
-        if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
-      }
-    }
-    ctx.stroke();
-
-    ctx.fillStyle = "#e0f2fe";
-    ctx.font = "bold 11px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText(`SD: ${pv.name.replace(/^\//, "")} \u00b7 ${pv.moves} moves`, 8, 16);
   } else if (appState.mode === "gcode" && appState.bounds) {
     const b = appState.bounds;
     const rx = b.minX * pxPerMm;
@@ -2582,7 +2634,6 @@ function wireEvents() {
   });
 
   $("btnSdList").addEventListener("click", refreshSdList);
-  $("btnSdClear").addEventListener("click", clearPreview);
   $("btnPause").addEventListener("click", () => grbl.pause());
   $("btnResume").addEventListener("click", () => grbl.resume());
 

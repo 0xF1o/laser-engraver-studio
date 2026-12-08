@@ -16,9 +16,13 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
   it itself, so the studio only watches: live state, position and elapsed time, with **STOP**
   (`!` + reset) aborting the job and turning the laser off — `mc_reset()` closes the open file.
   There is no line count from the firmware, so there is no percentage or ETA for these.
-- **SD file preview** — `Preview` reads a file back over serial (`[ESP221]`, laser off) and draws
-  its toolpath on the bed with its bounds. Cost is the transfer: ~188 KB takes about 17 s at
-  115200, so previews are capped at 512 KB and the dialog says how long it will take.
+- **Import SD files as layers** — `Add` reads a file back over serial (`[ESP221]`, laser off) and
+  adds its toolpath as a normal `[NC]` layer, scaled to fit and centred. From there it can be
+  moved, resized, combined with images and text, and re-engraved like any other layer. Cost is
+  the transfer: ~188 KB takes about 17 s at 115200, so imports are capped at 512 KB and the
+  dialog states the estimate.
+- **Always-visible estimate** — the start button carries the whole-drawing time as `hh:mm:ss`,
+  so it is readable without reading the summary line.
 - **10 material presets** calibrated for the 1.6 W head, with editable feed, power, resolution, pass count and laser mode.
 - **M3 / M4 laser mode** — `M4` (default) scales power with feed, which is what you want for raster engraving; `M3` holds constant power, which is what you want for cuts and for firmware running with `$32=0`.
 - **Firmware preflight** — before a job starts it checks `$32` (M4 is rejected by the firmware unless laser mode is on), `$30` (the S-value scale the presets assume) and `$110`/`$111` (feed limits), and refuses or warns accordingly.
