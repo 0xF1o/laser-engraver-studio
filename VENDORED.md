@@ -6,14 +6,13 @@ third-party code.
 
 - **Source:** https://nicthegeek.com/laser-studio/ (files `index.html`, `studio.js`, `studio.css`, `fonts/*`, `favicon.svg`)
 - **Author:** Nic Burkinshaw (https://github.com/nicbkw)
-- **Upstream build fingerprint:** `sha256:8aee2385f828` (shown in the hosted page footer)
 - **Vendored on:** 2026-12-08
 - **License:** MIT — see `LICENSE` (Copyright (c) 2026 Nic Burkinshaw)
 - **Fonts:** Space Grotesk, JetBrains Mono, Bevan, Alfa Slab One — SIL Open Font License 1.1
 
 The upstream source repository for this edition is private, so there is no
-commit to diff against. When re-syncing, compare file sizes and the fingerprint
-rather than assuming it is unchanged.
+commit to diff against. The initial import is commit `b5bd71f` in this
+repository — everything since is in the history.
 
 ## Local modifications
 

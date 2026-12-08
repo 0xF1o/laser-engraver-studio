@@ -39,7 +39,7 @@ python3 -m http.server 8765
 ├── fonts/              # Space Grotesk, JetBrains Mono, Bevan, Alfa Slab One (OFL 1.1)
 ├── favicon.svg
 ├── _headers            # CSP + Permissions-Policy for Netlify / Cloudflare Pages
-└── VENDORED.md         # Upstream source, build fingerprint, local changes
+└── VENDORED.md         # Upstream source and local changes
 ```
 
 ## Laser safety
