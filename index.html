@@ -75,6 +75,13 @@
           <label for="inpPasses">Passes (for cutting)</label>
           <input type="number" id="inpPasses" min="1" max="12" step="1" value="1">
         </div>
+        <div class="field">
+          <label for="inpLaserMode">Laser mode</label>
+          <select id="inpLaserMode">
+            <option value="M4" selected>M4 &mdash; dynamic power</option>
+            <option value="M3">M3 &mdash; constant power</option>
+          </select>
+        </div>
       </div>
       <div class="row row-between">
         <div class="muted" id="estSummary">No layers on bed</div>

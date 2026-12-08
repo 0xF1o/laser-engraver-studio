@@ -168,6 +168,7 @@ const appState = {
   pxPerMm: 7.0,
   passes: 1,
   overscanMm: 1.2,
+  laserMode: "M4", // M4 = dynamic power scaled by feed (raster), M3 = constant power (cuts)
   mode: "empty", // "empty" | "layers" | "gcode"
   layers: [],
   selectedLayerId: null,
@@ -503,6 +504,23 @@ class GrblWebSerial {
     });
   }
 
+  // Grbl_Esp32 rejects M4 unless $32=1 ("M4 requires laser mode or a reversable
+  // spindle"), which would otherwise fail mid-job. Warnings are only raised when
+  // $$ has actually been read, so an unknown board is not second-guessed.
+  checkFirmware(commands) {
+    const known = this.settings[32] !== undefined;
+    if (known && this.settings[32] !== 1 && commands.some((l) => /^M4\b/.test(l))) {
+      throw new Error("Laser mode is off ($32=0), so the firmware will reject M4. Send $32=1 first, or switch Laser mode to M3.");
+    }
+    if (known && this.settings[30] !== 1000) {
+      addLog(`Warning: $30=${this.settings[30]} (max spindle). S values are scaled by it, so presets assume $30=1000.`, "warn");
+    }
+    const maxFeed = Math.min(this.settings[110] || MAX_FEED, this.settings[111] || MAX_FEED);
+    if (appState.feed > maxFeed) {
+      addLog(`Warning: feed F${appState.feed} exceeds the machine limit of ${maxFeed} mm/min.`, "warn");
+    }
+  }
+
   async streamGcode(name, gcodeText, { homeFirst = true, startY = null } = {}) {
     if (!this.connected) throw new Error("Engraver is not connected on USB");
     if (appState.job.active) throw new Error("A job is already running");
@@ -553,6 +571,7 @@ class GrblWebSerial {
     if (b.maxX > maxXLim + 0.5 || b.maxY > maxYLim + 0.5 || b.minX < -0.1 || b.minY < -0.1) {
       throw new Error(`G-code bounds X[${b.minX}..${b.maxX}] Y[${b.minY}..${b.maxY}] exceed bed limits.`);
     }
+    this.checkFirmware(commands);
 
     this.stopRequested = false;
     this.streamQueue = [];
@@ -1081,8 +1100,8 @@ function generateSwatchGcode(feedRate = 950) {
   const boxW = 4.0, boxH = 5.0, gap = 1.5, step = 0.14;
   const nRows = Math.round(boxH / step);
   const out = [
-    `; Power Calibration Swatch (Feed F${feedRate}, S=${powers.join("/")})`,
-    "G21", "G90", "M5", "M4 S0",
+    `; Power Calibration Swatch (Feed F${feedRate}, S=${powers.join("/")}, ${appState.laserMode})`,
+    "G21", "G90", "M5", `${appState.laserMode} S0`,
   ];
   powers.forEach((pwr, i) => {
     const x0 = (2.0 + i * (boxW + gap)).toFixed(3);
@@ -1201,12 +1220,12 @@ function rebuildCompositeGcode() {
 
   const header = [
     "; Hanboost T1 Pro (1.6W) Multi-Layer Composite G-code",
-    `; Layers: ${appState.layers.length} | Feed: F${feed} | Power: S${powerS} | Res: ${res} l/mm | Passes: ${passes}`,
+    `; Layers: ${appState.layers.length} | Feed: F${feed} | Power: S${powerS} | Res: ${res} l/mm | Passes: ${passes} | ${appState.laserMode}`,
     "G21",
     "G90",
     "M5",
     "G0 F1000",
-    "M4 S0",
+    `${appState.laserMode} S0`,
   ];
 
   const body = [];
@@ -1393,6 +1412,7 @@ function selectMaterial(id, rebuild = true) {
   $("inpFeed").value = String(mat.feed);
   $("inpRes").value = String(mat.px_per_mm);
   $("inpPasses").value = String(mat.passes);
+  $("inpLaserMode").value = appState.laserMode;
   syncParamLabels();
   renderMaterialList();
 
@@ -1424,6 +1444,7 @@ function applyManualParams() {
   const resChanged = Math.abs(newRes - appState.pxPerMm) > 1e-3;
   appState.pxPerMm = newRes;
   appState.passes = Math.max(1, Math.min(12, parseInt($("inpPasses").value, 10) || 1));
+  appState.laserMode = $("inpLaserMode").value === "M3" ? "M3" : "M4";
   syncParamLabels();
   commit({ all: resChanged });
 }
@@ -2120,6 +2141,7 @@ function wireEvents() {
   $("inpFeed").addEventListener("change", applyManualParams);
   $("inpRes").addEventListener("change", applyManualParams);
   $("inpPasses").addEventListener("change", applyManualParams);
+  $("inpLaserMode").addEventListener("change", applyManualParams);
   $("btnDownloadGcode").addEventListener("click", downloadGcode);
 
   // Placement inputs

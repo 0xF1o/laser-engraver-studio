@@ -12,7 +12,9 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
 - **Images** — PNG, JPG, BMP, WebP with threshold, invert and true Floyd–Steinberg dithering.
 - **Text** — multi-line, 6 self-hosted fonts, alignment, letter spacing, and frame styles (`None`, `Single Rounded Box`, `Double Frame`, `Western Stitched Plaque`).
 - **Raw G-code** — upload `.gcode` / `.nc`, bounds- and power-checked, firmware `$` writes blocked.
-- **10 material presets** calibrated for the 1.6 W head, with editable feed, power, resolution and pass count.
+- **10 material presets** calibrated for the 1.6 W head, with editable feed, power, resolution, pass count and laser mode.
+- **M3 / M4 laser mode** — `M4` (default) scales power with feed, which is what you want for raster engraving; `M3` holds constant power, which is what you want for cuts and for firmware running with `$32=0`.
+- **Firmware preflight** — before a job starts it checks `$32` (M4 is rejected by the firmware unless laser mode is on), `$30` (the S-value scale the presets assume) and `$110`/`$111` (feed limits), and refuses or warns accordingly.
 - **GRBL 1.1h safety** — character-counting streamer (120-byte window, LF-only framing for the THMG ESP32 firmware), `Door`/`Alarm` interlocks before firing, Frame Preview at `S15`, power calibration swatch, pause `!` / resume `~`, resume from `Y` mm, jog pad, live console, and an always-visible **STOP / LASER OFF** (`!` + reset + `M5`).
 - **Keepalive** — USB `?` heartbeat plus the Screen Wake Lock API so a long job survives an idle laptop.
 
@@ -35,6 +37,10 @@ python3 -m http.server 8765
 The G-code maths, the image pipeline and the GRBL streaming loop are covered by
 `node --test`, with a small DOM stub in `test/harness.js` so `studio.js` can be
 loaded outside a browser. No dependencies, no build step.
+
+`test/protocol.test.js` checks the generated G-code against the firmware's own
+dialect: every command word must be one the controller accepts, framing is
+LF-only, and M4 is only used when `$32=1`.
 
 ```bash
 node --test test/*.test.js

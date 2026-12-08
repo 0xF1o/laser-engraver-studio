@@ -48,7 +48,8 @@ function load() {
   const src = fs.readFileSync(path.join(__dirname, "..", "studio.js"), "utf8");
   // expose the module's top-level bindings to the tests
   const expose = "\n;globalThis.__studio = { appState, grbl, analyzeGcode, clampBox, clampMm, generateFrameGcode, "
-    + "generateSwatchGcode, setThreshold, adjustGray, blurGray, debounce, MIN_LAYER_MM, MAX_LAYER_MM, BED_MM };";
+    + "generateSwatchGcode, rebuildCompositeGcode, setThreshold, adjustGray, blurGray, debounce, "
+    + "MIN_LAYER_MM, MAX_LAYER_MM, BED_MM };";
   vm.runInThisContext(src + expose, { filename: "studio.js" });
   return globalThis.__studio;
 }
