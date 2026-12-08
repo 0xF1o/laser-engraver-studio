@@ -124,6 +124,8 @@ header {
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-sm { padding: 4px 9px; font-size: 11.5px; }
+/* the config link is an <a>; keep it looking like a button */
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #16161e; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn-green { background: #16a34a; border-color: #16a34a; color: #fff; }
