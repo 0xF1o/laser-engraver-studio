@@ -184,7 +184,7 @@ const appState = {
   keepaliveEnabled: true,
   keepalivePings: 0,
   wakeLock: null,
-  sd: { files: [], job: null }, // SD card listing, and a job running from the card
+  sd: { files: [], job: null, preview: null }, // listing, running job, previewed toolpath
   job: {
     active: false,
     phase: "idle",
@@ -421,7 +421,7 @@ class GrblWebSerial {
     addLog("<< " + line, lvl);
   }
 
-  async sendCommand(cmd, timeoutMs = 4000) {
+  async sendCommand(cmd, timeoutMs = 4000, quiet = false) {
     if (!this.connected) throw new Error("Engraver is not connected");
     if (appState.job.active) throw new Error("Cannot send manual command during active job");
 
@@ -452,8 +452,10 @@ class GrblWebSerial {
         reject(err);
       });
     }).then((lines) => {
-      for (const ln of lines) {
-        addLog("<< " + ln, ln.startsWith("error:") ? "error" : "info");
+      if (!quiet) {
+        for (const ln of lines) {
+          addLog("<< " + ln, ln.startsWith("error:") ? "error" : "info");
+        }
       }
       this.writeRaw("?").catch(() => {});
       return lines;
@@ -1644,6 +1646,15 @@ function renderSdList(summary) {
     size.textContent = humanSize(f.size);
     row.appendChild(size);
 
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.className = "btn btn-sm";
+    preview.textContent = "Preview";
+    preview.title = "Read the file back over serial and draw it (laser stays off)";
+    preview.disabled = !grbl.connected || appState.job.active;
+    preview.addEventListener("click", () => previewSdFile(f.name, f.size));
+    row.appendChild(preview);
+
     const run = document.createElement("button");
     run.type = "button";
     run.className = "btn btn-sm";
@@ -1656,6 +1667,84 @@ function renderSdList(summary) {
   $("sdSummary").textContent = summary
     ? `${files.length} file${files.length === 1 ? "" : "s"} \u00b7 ${summary.free} free of ${summary.total}`
     : "";
+  $("btnSdClear").classList.toggle("hidden", !appState.sd.preview);
+}
+
+// Pure: G0/G1 moves out of a G-code file, for drawing. Anything without an X
+// and a Y word is skipped, and arcs are drawn as their endpoint.
+function parseToolpath(lines) {
+  const segments = [];
+  let x = 0, y = 0, pen = null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let moves = 0;
+  for (const raw of lines) {
+    const line = raw.split(";", 1)[0].trim();
+    if (!line) continue;
+    const mx = /X(-?\d*\.?\d+)/i.exec(line);
+    const my = /Y(-?\d*\.?\d+)/i.exec(line);
+    if (!mx && !my) continue;
+    const nx = mx ? parseFloat(mx[1]) : x;
+    const ny = my ? parseFloat(my[1]) : y;
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
+    moves++;
+    if (/G0\b|G00\b/i.test(line)) {
+      pen = null; // rapid: lift
+    } else if (/G1\b|G01\b|G2\b|G3\b/i.test(line)) {
+      if (pen === null) pen = [];
+      if (pen.length === 0) pen.push([x, y]);
+      pen.push([nx, ny]);
+    }
+    if (pen && pen.length === 2 && !segments.includes(pen)) segments.push(pen);
+    x = nx; y = ny;
+  }
+  if (!moves) return null;
+  // bounds of what is actually drawn, not of the travel
+  for (const seg of segments) {
+    for (const [sx, sy] of seg) {
+      minX = Math.min(minX, sx); maxX = Math.max(maxX, sx);
+      minY = Math.min(minY, sy); maxY = Math.max(maxY, sy);
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return {
+    segments: segments.filter((seg) => seg.length > 1),
+    bounds: { minX, maxX, minY, maxY },
+    moves,
+  };
+}
+
+// [ESP221] prints the whole file over serial; a big one takes tens of seconds.
+async function previewSdFile(name, size) {
+  if (!grbl.connected) return notify("Connect the engraver first", "warn");
+  if (appState.job.active) return notify("A job is running", "warn");
+  if (grbl.state !== "Idle" && !grbl.state.startsWith("Alarm")) {
+    return notify(`Machine is ${grbl.state}; it must be Idle to read a file`, "warn");
+  }
+  if (size > 512 * 1024) {
+    return notify(`${humanSize(size)} is too big to read over serial \u2014 keep previews under 512 KB`, "warn");
+  }
+  const seconds = Math.ceil((size * 10) / 115200);
+  if (!confirm(`Read "${name}" back over serial to preview it?\n\n`
+    + `That is ${humanSize(size)}, about ${seconds}s at 115200 baud. The laser stays off.`)) return;
+
+  addLog(`Reading ${name} from the SD card (${humanSize(size)})...`, "info");
+  let lines;
+  try {
+    lines = await grbl.sendCommand(`[ESP221]${name}`, Math.max(15000, seconds * 3000), true);
+  } catch (err) {
+    return notify(err.message);
+  }
+  const path = parseToolpath(lines);
+  if (!path) return notify("No G0/G1 moves found in that file", "warn");
+  appState.sd.preview = { name, ...path };
+  addLog(`${name}: ${path.moves} moves, bounds X[${path.bounds.minX.toFixed(1)}..${path.bounds.maxX.toFixed(1)}] `
+    + `Y[${path.bounds.minY.toFixed(1)}..${path.bounds.maxY.toFixed(1)}]`, "ok");
+  drawBed();
+}
+
+function clearPreview() {
+  appState.sd.preview = null;
+  drawBed();
 }
 
 // The firmware runs the file itself ([ESP220]) and closes it on reset, so STOP
@@ -1863,7 +1952,7 @@ function drawBed() {
     (BED_MM - 2 * BED_MARGIN_MM) * pxPerMm
   );
 
-  if (appState.mode === "empty" || (appState.mode === "layers" && !appState.layers.length)) {
+  if (!appState.sd.preview && (appState.mode === "empty" || (appState.mode === "layers" && !appState.layers.length))) {
     ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
     ctx.font = '600 15px "Space Grotesk", sans-serif';
     ctx.textAlign = "center";
@@ -1872,6 +1961,37 @@ function drawBed() {
     ctx.fillStyle = "rgba(148, 163, 184, 0.38)";
     ctx.fillText("Add an image and/or text below, then drag to position", W / 2, H / 2 + 14);
     ctx.textAlign = "start";
+  } else if (appState.sd.preview) {
+    const pv = appState.sd.preview;
+    const b = pv.bounds;
+    const rx = b.minX * pxPerMm;
+    const ry = H - b.maxY * pxPerMm;
+    const rw = Math.max(4, (b.maxX - b.minX) * pxPerMm);
+    const rh = Math.max(4, (b.maxY - b.minY) * pxPerMm);
+    ctx.fillStyle = "rgba(56, 189, 248, 0.1)";
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = "rgba(232, 236, 242, 0.95)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const seg of pv.segments) {
+      for (let i = 0; i < seg.length; i++) {
+        const cx = seg[i][0] * pxPerMm;
+        const cy = H - seg[i][1] * pxPerMm;
+        if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+      }
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`SD: ${pv.name.replace(/^\//, "")} \u00b7 ${pv.moves} moves`, 8, 16);
   } else if (appState.mode === "gcode" && appState.bounds) {
     const b = appState.bounds;
     const rx = b.minX * pxPerMm;
@@ -2462,6 +2582,7 @@ function wireEvents() {
   });
 
   $("btnSdList").addEventListener("click", refreshSdList);
+  $("btnSdClear").addEventListener("click", clearPreview);
   $("btnPause").addEventListener("click", () => grbl.pause());
   $("btnResume").addEventListener("click", () => grbl.resume());
 

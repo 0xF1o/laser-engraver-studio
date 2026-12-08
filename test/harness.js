@@ -50,6 +50,7 @@ function load() {
   const expose = "\n;globalThis.__studio = { appState, grbl, analyzeGcode, clampBox, clampMm, generateFrameGcode, "
     + "generateSwatchGcode, rebuildCompositeGcode, setThreshold, adjustGray, blurGray, debounce, "
     + "parseSdList, humanSize, refreshSdList, renderSdList, runSdFile, finishSdJob, pollSdJob, "
+    + "parseToolpath, previewSdFile, clearPreview, "
     + "MIN_LAYER_MM, MAX_LAYER_MM, BED_MM, loadPref, savePref };";
   vm.runInThisContext(src + expose, { filename: "studio.js" });
   return globalThis.__studio;

@@ -38,7 +38,7 @@ function fakePort(state = "Idle") {
 }
 
 function resetState() {
-  appState.sd = { files: [], job: null };
+  appState.sd = { files: [], job: null, preview: null };
   appState.job = { active: false, phase: "idle", acked: 0, total: 0, percent: 0, elapsedS: 0, etaS: 0, message: "" };
 }
 
@@ -163,4 +163,90 @@ test("emergencyStop still sends reset, which closes the SD file", async () => {
   assert.ok(written.includes("!"), "feed hold");
   assert.ok(written.some((w) => w.includes("\x18")), "soft reset closes the file");
   assert.ok(written.includes("M5"), "laser off");
+});
+
+// --- preview: [ESP221] reads the file back over serial -------------------
+
+const NC = [
+  "; header comment",
+  "G21",
+  "G90",
+  "M5",
+  "G0 X2.000 Y3.000",
+  "M4 S0",
+  "G1 X10.000 Y3.000 F950 S550",
+  "G1 X10.000 Y8.000",
+  "G0 X2.000 Y8.000",
+  "G1 X2.000 Y3.000",
+  "M5",
+  "ok",
+];
+
+test("parseToolpath: collects burn moves into polylines", () => {
+  const path = s.parseToolpath(NC);
+  assert.equal(path.moves, 5);
+  assert.deepEqual(path.bounds, { minX: 2, maxX: 10, minY: 3, maxY: 8 });
+  // G0 lifts the pen, so the two G1 runs are separate polylines
+  assert.equal(path.segments.length, 2);
+  assert.deepEqual(path.segments[0], [[2, 3], [10, 3], [10, 8]]);
+  assert.deepEqual(path.segments[1], [[2, 8], [2, 3]]);
+});
+
+test("parseToolpath: a file with no moves returns null", () => {
+  assert.equal(s.parseToolpath(["G21", "G90", "M5", "ok"]), null);
+  assert.equal(s.parseToolpath([]), null);
+});
+
+test("parseToolpath: ignores comments and unknown lines", () => {
+  const path = s.parseToolpath(["; G1 X99 Y99", "M3 S100", "G1 X5 Y5", "ok"]);
+  assert.deepEqual(path.bounds, { minX: 0, maxX: 5, minY: 0, maxY: 5 });
+});
+
+test("parseToolpath: keeps a modal axis from the previous line", () => {
+  // only Y given: X should carry over from the previous move
+  const path = s.parseToolpath(["G1 X5 Y1", "G1 Y9", "ok"]);
+  assert.deepEqual(path.bounds, { minX: 0, maxX: 5, minY: 0, maxY: 9 });
+});
+
+test("previewSdFile: refuses files too big to read over serial", async () => {
+  resetState();
+  fakePort("Idle");
+  await s.previewSdFile("/big.nc", 2 * 1024 * 1024);
+  assert.equal(appState.sd.preview, null);
+});
+
+test("previewSdFile: refuses while a job is running", async () => {
+  resetState();
+  fakePort("Idle");
+  appState.job.active = true;
+  await s.previewSdFile("/x.nc", 100);
+  assert.equal(appState.sd.preview, null);
+});
+
+test("previewSdFile: reads the file, parses it and stores the preview", async () => {
+  resetState();
+  const written = [];
+  grbl.connected = true;
+  grbl.state = "Idle";
+  grbl.writer = {
+    write(chunk) {
+      const line = new TextDecoder().decode(chunk).trim();
+      written.push(line);
+      const reply = line.startsWith("[ESP221]") ? NC : ["ok"];
+      setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
+      return Promise.resolve();
+    },
+  };
+  global.confirm = () => true;
+  await s.previewSdFile("/job.nc", 400);
+  assert.ok(written.includes("[ESP221]/job.nc"), written.join("|"));
+  assert.ok(appState.sd.preview, "preview should be stored");
+  assert.equal(appState.sd.preview.name, "/job.nc");
+  assert.equal(appState.sd.preview.moves, 5);
+});
+
+test("clearPreview drops it", () => {
+  appState.sd.preview = { name: "/x.nc", segments: [], bounds: {}, moves: 1 };
+  s.clearPreview();
+  assert.equal(appState.sd.preview, null);
 });
