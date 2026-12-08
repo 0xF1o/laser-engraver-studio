@@ -229,9 +229,7 @@ input.invalid, .secret input.invalid {
 }
 
 .scan {
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(47, 47, 61, 0.6);
+  margin-bottom: 2px;
   display: flex;
   flex-direction: column;
   gap: 8px;

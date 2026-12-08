@@ -542,6 +542,7 @@ function fieldFor(s) {
   return wrap;
 }
 
+// Sits above the network-name field: a Scan button plus the results once known.
 function scanPanel() {
   const wrap = document.createElement("div");
   wrap.className = "scan";
@@ -549,12 +550,12 @@ function scanPanel() {
   head.className = "row row-between";
   const title = document.createElement("span");
   title.className = "muted-sm";
-  title.textContent = "Networks the controller can see \u2014 click one to fill in the name";
+  title.textContent = "Pick your network \u2014 or type the name below";
   const btn = document.createElement("button");
   btn.type = "button";
   btn.id = "btnScan";
   btn.className = "btn btn-sm";
-  btn.textContent = "Scan";
+  btn.textContent = "Scan networks";
   btn.disabled = !esp.connected;
   btn.addEventListener("click", scanNetworks);
   head.appendChild(title);
@@ -587,8 +588,11 @@ function renderForm() {
     const h = document.createElement("h3");
     h.textContent = group.title;
     section.appendChild(h);
-    for (const s of present) section.appendChild(fieldFor(s));
-    if (group.title.startsWith("Station")) section.appendChild(scanPanel());
+    const withScan = group.title.startsWith("Station");
+    for (const s of present) {
+      if (withScan && s.P === "Sta/SSID") section.appendChild(scanPanel());
+      section.appendChild(fieldFor(s));
+    }
     host.appendChild(section);
   }
   if (!host.children.length) {
