@@ -175,3 +175,45 @@ test("secrets: the password never reaches the log in clear", () => {
   assert.match(src, /esp\.command\(esp401Command\(s, value\), 4000, esp401Command\(s, shown\)\)/);
   assert.match(src, /const shown = isSecret\(s\) \? "\*{8}" : value;/);
 });
+
+test("findIllegal: reports each distinct offending character once", () => {
+  const bad = c.findIllegal("a!!b?c");
+  assert.deepEqual(bad.map((b) => b.ch), ["!", "?"]);
+});
+
+test("findIllegal: non-ASCII counts as realtime", () => {
+  assert.equal(c.findIllegal("Müller")[0].ch, "ü");
+  assert.equal(c.findIllegal("ok-123")[0], undefined);
+});
+
+test("scanConsoleCommand: ignores the structural '=' in [ESP401] and $ settings", () => {
+  assert.deepEqual(c.scanConsoleCommand("[ESP401]P=AP/SSID T=S V=hanboost_1"), []);
+  assert.deepEqual(c.scanConsoleCommand("$Radio/Mode=AP"), []);
+  assert.deepEqual(c.scanConsoleCommand("[ESP115]OFF"), []);
+});
+
+test("scanConsoleCommand: still flags realtime bytes in the value", () => {
+  assert.equal(c.scanConsoleCommand("[ESP401]P=AP/Password T=S V=bad!pass")[0].ch, "!");
+  assert.equal(c.scanConsoleCommand("$Sta/Password=a~b")[0].ch, "~");
+  assert.equal(c.scanConsoleCommand("G1 X10!Y5")[0].ch, "!");
+});
+
+test("scanConsoleCommand: a clean command passes", () => {
+  assert.deepEqual(c.scanConsoleCommand("G1 X10 Y5 F900"), []);
+  assert.deepEqual(c.scanConsoleCommand("?"), []);
+});
+
+test("the help table lists every reserved character the code rejects", () => {
+  const listed = c.RESERVED_TABLE.map((r) => r.ch);
+  for (const ch of Object.keys(c.RESERVED)) {
+    assert.ok(listed.some((l) => l === ch || (ch === "\u0018" && l === "\\x18")), `${ch} missing from the help table`);
+  }
+  assert.ok(listed.includes("non-ASCII"));
+  assert.match(c.ALLOWED_TEXT, /letters, digits/);
+});
+
+test("scanConsoleCommand: a bare realtime byte is intentional, not corruption", () => {
+  assert.deepEqual(c.scanConsoleCommand("?"), []);
+  assert.deepEqual(c.scanConsoleCommand("!"), []);
+  assert.deepEqual(c.scanConsoleCommand("~"), []);
+});

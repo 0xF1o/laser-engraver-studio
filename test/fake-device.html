@@ -63,6 +63,30 @@ window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
     </div>
   </section>
   <section class="card"><h2><span>WiFi &amp; Services</span></h2>
+    <details class="muted-sm chars">
+      <summary>Which characters can I use?</summary>
+      <p>
+        The controller reads its serial input byte by byte and treats a few characters as
+        <em>realtime</em> commands. They are consumed before the command is assembled, and
+        <strong>there is no escape syntax</strong> &mdash; so a value containing them arrives at the
+        firmware with those characters silently removed.
+      </p>
+      <table>
+        <thead><tr><th>Not allowed</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td><code>!</code></td><td>feed hold &mdash; pauses the machine</td></tr>
+          <tr><td><code>?</code></td><td>status report request</td></tr>
+          <tr><td><code>~</code></td><td>cycle start / resume</td></tr>
+          <tr><td><code>=</code></td><td>separates the <code>P=/T=/V=</code> parameters</td></tr>
+          <tr><td><code>Ctrl-X</code></td><td>soft reset</td></tr>
+          <tr><td><strong>any non-ASCII</strong> (<code>&uuml;</code>, <code>&euro;</code>, emoji)</td><td>every byte &ge; 0x80 is a realtime command</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Everything else is fine: <span id="allowedChars"></span>.
+        Fields containing a forbidden character are marked red and cannot be sent.
+      </p>
+    </details>
     <div id="settingsForm" class="settings"></div>
   </section>
   <section class="card"><h2><span>Console</span></h2>

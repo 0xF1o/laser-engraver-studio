@@ -64,12 +64,43 @@ const RESERVED = {
   "\u0018": "soft reset",
 };
 
-function checkSettingValue(s, value) {
+// Human-readable list of what the wire protocol cannot carry.
+const RESERVED_TABLE = [
+  { ch: "!", why: "feed hold (pauses the machine)" },
+  { ch: "?", why: "status report request" },
+  { ch: "~", why: "cycle start / resume" },
+  { ch: "=", why: "separates the P=/T=/V= parameters" },
+  { ch: "\\x18", why: "soft reset" },
+  { ch: "non-ASCII", why: "every byte >= 0x80 is a realtime command" },
+];
+
+// What is actually fine to send, for the help text.
+const ALLOWED_TEXT = "letters, digits and most punctuation - e.g. # $ % & ( ) * + , - . / : ; < > @ [ ] ^ _ { | }";
+
+function findIllegal(value) {
   const bad = [];
   for (const ch of value) {
     const why = RESERVED[ch] || (ch.charCodeAt(0) >= 0x80 ? "non-ASCII, treated as a realtime command" : null);
     if (why && !bad.some((b) => b.ch === ch)) bad.push({ ch, why });
   }
+  return bad;
+}
+
+// Console input is free text, but we can warn before it goes out mangled.
+// Structural '=' characters are part of the syntax, so only the value part is
+// scanned: [ESP401]P=.. T=.. V=<value>  or  $Name=<value>.
+function scanConsoleCommand(line) {
+  // A bare realtime byte is a deliberate command, not a corrupted value.
+  if (/^[!?~]$/.test(line) || line === "\x18") return [];
+  const esp401 = /^\[ESP401\][^\n]*?\bV=([\s\S]*)$/i.exec(line);
+  if (esp401) return findIllegal(esp401[1]);
+  const dollar = /^\$[^=]*=([\s\S]*)$/.exec(line);
+  if (dollar) return findIllegal(dollar[1]);
+  return findIllegal(line.replace(/^\[[^\]]*\]/, ""));
+}
+
+function checkSettingValue(s, value) {
+  const bad = findIllegal(value);
   if (bad.length) {
     const list = bad.map((b) => `"${b.ch}" (${b.why})`).join(", ");
     return { ok: false, message: `${LABELS[s.P] || s.P}: cannot contain ${list} - the controller strips those bytes before the command reaches it, and there is no escape syntax.` };
@@ -379,6 +410,29 @@ function fieldFor(s) {
   save.type = "button";
   save.className = "btn";
   save.textContent = "Set";
+
+  // Live validation: mark the field red and say why, before anything is sent.
+  const problem = document.createElement("div");
+  problem.className = "hint problem";
+  const validate = () => {
+    const bad = opts ? [] : findIllegal(input.value);
+    const tooLong = s.T === "S" && s.S !== undefined && input.value.length > s.S;
+    // type=number blanks the field for non-numeric input, so empty is invalid too
+    const badInt = s.T === "I" && !/^-?\d+$/.test(input.value);
+    const issues = bad.map((x) => `"${x.ch}" is not allowed - ${x.why}`);
+    if (tooLong) issues.push(`longer than the ${s.S} characters the controller accepts`);
+    if (badInt) issues.push("must be a whole number");
+    input.classList.toggle("invalid", issues.length > 0);
+    save.disabled = issues.length > 0;
+    problem.textContent = issues.join("; ");
+    problem.classList.toggle("hidden", issues.length === 0);
+    return issues.length === 0;
+  };
+  if (!opts) {
+    input.addEventListener("input", validate);
+    input.addEventListener("change", validate);
+  }
+
   save.addEventListener("click", async () => {
     const value = input.value.trim();
     if (s.T === "S" && value === "" && /SSID/i.test(s.P)) return addLog("A network name cannot be empty", "warn");
@@ -400,6 +454,8 @@ function fieldFor(s) {
     hint.textContent = s.H;
     wrap.appendChild(hint);
   }
+  if (!opts) wrap.appendChild(problem);
+  validate();
   return wrap;
 }
 
@@ -511,18 +567,30 @@ function wire() {
     }
   });
 
-  const sendRaw = async () => {
+  const sendRaw = async (force = false) => {
     const cmd = $("rawCmd").value.trim();
     if (!cmd) return;
+    if (!force) {
+      const bad = scanConsoleCommand(cmd);
+      if (bad.length) {
+        const list = bad.map((x) => `"${x.ch}" (${x.why})`).join(", ");
+        if (!confirm(`This line contains ${list}.\n\n`
+          + "The controller strips those bytes before the command reaches it, so what it "
+          + "receives will differ from what you typed. There is no escape syntax.\n\n"
+          + "Send it anyway?")) return;
+      }
+    }
     $("rawCmd").value = "";
     try {
       const lines = await esp.command(cmd, 6000);
       for (const l of lines) if (l !== "ok") addLog("<< " + l, l.startsWith("error:") ? "error" : "info");
     } catch (err) { addLog(err.message, "error"); }
   };
-  $("btnSendRaw").addEventListener("click", sendRaw);
+  // addEventListener passes the event; keep it out of the force flag.
+  $("btnSendRaw").addEventListener("click", () => sendRaw());
   $("rawCmd").addEventListener("keydown", (ev) => { if (ev.key === "Enter") sendRaw(); });
 
+  $("allowedChars").textContent = ALLOWED_TEXT;
   updateUI();
   addLog("Config tool ready. Click 'Connect USB' to pair your engraver.", "info");
 }
