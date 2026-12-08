@@ -15,6 +15,7 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
 - **10 material presets** calibrated for the 1.6 W head, with editable feed, power, resolution, pass count and laser mode.
 - **M3 / M4 laser mode** — `M4` (default) scales power with feed, which is what you want for raster engraving; `M3` holds constant power, which is what you want for cuts and for firmware running with `$32=0`.
 - **Firmware preflight** — before a job starts it checks `$32` (M4 is rejected by the firmware unless laser mode is on), `$30` (the S-value scale the presets assume) and `$110`/`$111` (feed limits), and refuses or warns accordingly.
+- **Radio off on connect** (default, remembered) — sends `[ESP115]OFF` after connecting so the ESP32 WiFi stops spamming the console and stops perturbing the step timing. Over USB you do not need it; untick the box if you use the web UI or the app over WiFi.
 - **GRBL 1.1h safety** — character-counting streamer (120-byte window, LF-only framing for the THMG ESP32 firmware), `Door`/`Alarm` interlocks before firing, Frame Preview at `S15`, power calibration swatch, pause `!` / resume `~`, resume from `Y` mm, jog pad, live console, and an always-visible **STOP / LASER OFF** (`!` + reset + `M5`).
 - **Keepalive** — USB `?` heartbeat plus the Screen Wake Lock API so a long job survives an idle laptop.
 

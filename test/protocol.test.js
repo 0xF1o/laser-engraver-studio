@@ -144,3 +144,48 @@ test("confirmations: every laser-firing button asks first", () => {
     assert.match(block, /if \(!ok\) return;/, `${id} must honour a cancelled dialog`);
   }
 });
+
+test("radio: the preference defaults to on and round-trips through storage", () => {
+  const store = {};
+  global.localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+  };
+  assert.equal(s.loadPref("missing", true), true);
+  s.savePref("x", false);
+  assert.equal(s.loadPref("x", true), false);
+  assert.equal(store.x, "false");
+});
+
+test("radio: connect sends the ESP115 off command when the option is on", async () => {
+  const written = [];
+  global.document.getElementById("chkRadioOff").checked = true;
+  global.navigator.serial = {
+    addEventListener() {},
+    requestPort: async () => ({
+      open: async () => {},
+      close: async () => {},
+      writable: { getWriter: () => ({ write: async (c) => { written.push(new TextDecoder().decode(c)); }, releaseLock() {} }) },
+      readable: { getReader: () => ({ read: async () => ({ done: true }), cancel: async () => {}, releaseLock() {} }) },
+    }),
+  };
+  const origSleep = global.sleep;
+  await grbl.connect(true).catch(() => {});
+  const joined = written.join("");
+  assert.match(joined, /\[ESP115\]OFF/, "must disable the radio after connecting");
+  assert.doesNotMatch(joined, /\[ESP115=OFF\]/, "the = form is rejected by the firmware");
+});
+
+test("radio: connect leaves the radio alone when the option is off", async () => {
+  const written = [];
+  global.document.getElementById("chkRadioOff").checked = false;
+  global.navigator.serial.requestPort = async () => ({
+    open: async () => {},
+    close: async () => {},
+    writable: { getWriter: () => ({ write: async (c) => { written.push(new TextDecoder().decode(c)); }, releaseLock() {} }) },
+    readable: { getReader: () => ({ read: async () => ({ done: true }), cancel: async () => {}, releaseLock() {} }) },
+  });
+  await grbl.connect(true).catch(() => {});
+  assert.doesNotMatch(written.join(""), /ESP115/);
+  global.document.getElementById("chkRadioOff").checked = true;
+});

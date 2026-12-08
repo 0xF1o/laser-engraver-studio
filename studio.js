@@ -14,6 +14,7 @@ const S_MAX = 1000;
 const GRBL_RX_BUFFER = 120; // Safe character-counting window (fits standard 128B & 512B GRBL RX buffers)
 const HANDLE_RADIUS_PX = 9;
 const SWATCH_POWERS = [300, 500, 700, 900]; // one bar each, so a new material can be judged in one burn
+const RADIO_PREF_KEY = "laserStudio.radioOffOnConnect";
 
 // 10 presets calibrated for the 1.6 W Hanboost T1 Pro (not 500 mW)
 const MATERIALS = [
@@ -299,6 +300,16 @@ class GrblWebSerial {
         await this.sendCommand("$I", 1200);
         await this.sendCommand("$$", 1800);
       } catch (_) {}
+    }
+    // The ESP32 radio is not needed over USB and its interrupts can disturb the
+    // step timing. [ESP115] takes the value after the bracket, not after an '='.
+    if ($("chkRadioOff").checked) {
+      try {
+        await this.sendCommand("[ESP115]OFF", 2000);
+        addLog("WiFi radio switched off", "ok");
+      } catch (err) {
+        addLog("Could not switch the radio off: " + err.message, "warn");
+      }
     }
     updateHeaderUI();
   }
@@ -713,6 +724,21 @@ const grbl = new GrblWebSerial();
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+// Persisted UI preferences. localStorage is same-origin and needs no network,
+// so it works under the studio's connect-src 'none' policy.
+function loadPref(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : JSON.parse(v);
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function savePref(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
 }
 
 function debounce(fn, ms) {
@@ -2148,6 +2174,8 @@ function wireEvents() {
   $("inpRes").addEventListener("change", applyManualParams);
   $("inpPasses").addEventListener("change", applyManualParams);
   $("inpLaserMode").addEventListener("change", applyManualParams);
+  $("chkRadioOff").checked = loadPref(RADIO_PREF_KEY, true);
+  $("chkRadioOff").addEventListener("change", () => savePref(RADIO_PREF_KEY, $("chkRadioOff").checked));
   $("btnDownloadGcode").addEventListener("click", downloadGcode);
 
   // Placement inputs
