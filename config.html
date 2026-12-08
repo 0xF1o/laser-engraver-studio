@@ -57,33 +57,25 @@
   </section>
 
   <section class="card">
-    <h2><span>Firmware</span></h2>
+    <h2><span>Compatibility</span></h2>
     <p class="muted-sm">
-      The controller runs <strong>Grbl_Esp32</strong>, Bart Dring's port of Grbl to the ESP32 &mdash;
-      <a href="https://github.com/bdring/Grbl_Esp32">github.com/bdring/Grbl_Esp32</a>, licensed
-      <a href="https://github.com/bdring/Grbl_Esp32/blob/master/LICENSE">GPL-3.0</a>.
-      Hanboost rebranded it (producer <code>THMG</code>) and it carries MakerBase/MKS DLC32 lineage.
-      Every command on this page is that firmware's own WebUI API, not something we invented.
+      This config UI is for firmware based on <strong>Grbl_Esp32</strong>, the ESP32 port of Grbl by
+      Bart Dring &mdash; <a href="https://github.com/bdring/Grbl_Esp32">github.com/bdring/Grbl_Esp32</a>
+      (GPL-3.0). Hanboost's T1 firmware is built on it, so the settings and commands below are that
+      firmware's own <code>[ESP400]</code> / <code>[ESP401]</code> API rather than anything
+      reverse-engineered.
     </p>
     <p class="muted-sm">
-      This project is not affiliated with Hanboost or with Grbl_Esp32. The vendor publishes only a
-      <em>Beta</em> binary, has <strong>not</strong> confirmed the firmware's source or licence, and
-      warns that its build may not match every mainboard revision. Nothing here flashes firmware.
+      Hanboost publishes developer documentation for the T1 and T1 Pro, including a
+      <a href="https://github.com/Hanboost/T1-Developer-Resources/blob/main/docs/gcode-reference.md">G-code
+      reference</a> &mdash; worth reading alongside this tool. Their notes on
+      <a href="https://github.com/Hanboost/T1-Developer-Resources/blob/main/firmware/README.md">firmware
+      resources</a> describe the published binary as Beta.
     </p>
-    <details class="muted-sm">
-      <summary>How we know it is Grbl_Esp32</summary>
-      <ul>
-        <li>The <code>[ESP400]</code> / <code>[ESP401]P=position T=type V=value</code> / <code>[ESP420]</code>
-          / <code>[ESP444]RESTART</code> command set is unique to Grbl_Esp32 &mdash; stock GRBL has none of it.</li>
-        <li>The settings are named exactly as upstream names them: <code>Radio/Mode</code>,
-          <code>AP/SSID</code>, <code>Sta/SSID</code>, <code>Telnet/Enable</code>, <code>WebUI/Help</code>.</li>
-        <li>The published binary contains the literal upstream strings <code>Grbl_ESP32</code> and
-          <code>Using machine:%s</code>, plus <code>[PRODUCER:THMG LS WIFI V1.1]</code> and the
-          default hostname <code>mks_grbl</code>.</li>
-        <li>The reported <code>[VER:1.1h:20260618]</code> is a THMG-set version string, not an upstream
-          release &mdash; upstream reports <code>1.3a</code> and the MKS fork <code>1.1</code>.</li>
-      </ul>
-    </details>
+    <p class="muted-sm">
+      This is an independent tool. It is not affiliated with, endorsed by or supported by Hanboost, and
+      nothing here flashes or modifies firmware.
+    </p>
   </section>
 
   <section class="card">

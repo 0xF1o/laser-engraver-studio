@@ -36,19 +36,19 @@ form belongs to `$settings`.
 `test/fake-device.html` is a stand-in controller that answers the same commands
 with canned JSON, so the page can be exercised without hardware.
 
-### The firmware behind it
+### Compatibility
 
-The controller runs **Grbl_Esp32**, Bart Dring's ESP32 port of Grbl
-([bdring/Grbl_Esp32](https://github.com/bdring/Grbl_Esp32), GPL-3.0). Hanboost
-rebranded it — the `[PRODUCER:THMG LS WIFI V1.1]` banner and a `THMG`-set version
-string — and it carries MakerBase/MKS DLC32 lineage. The `[ESP...]` command set
-and the setting names used by `config.html` come from that project, not from
-anything Hanboost documents.
+This config UI is for firmware based on **Grbl_Esp32**, the ESP32 port of Grbl by
+Bart Dring ([bdring/Grbl_Esp32](https://github.com/bdring/Grbl_Esp32), GPL-3.0).
+Hanboost's T1 firmware is built on it, so the `[ESP400]` / `[ESP401]` settings API
+and the setting names used here are the firmware's own.
 
-Hanboost publishes only a Beta binary and states that the firmware's source and
-licence are still unconfirmed, so treat the vendor docs as illustrative. This
-project is not affiliated with Hanboost or with Grbl_Esp32, and nothing here
-flashes firmware.
+See Hanboost's developer documentation for the machines themselves, in particular
+the [G-code reference](https://github.com/Hanboost/T1-Developer-Resources/blob/main/docs/gcode-reference.md)
+and the [firmware resource notes](https://github.com/Hanboost/T1-Developer-Resources/blob/main/firmware/README.md).
+
+This is an independent tool: not affiliated with, endorsed by or supported by
+Hanboost, and it does not flash or modify firmware.
 
 ## Deploy
 
