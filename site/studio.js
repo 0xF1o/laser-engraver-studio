@@ -628,7 +628,6 @@ class GrblWebSerial {
       }
 
       // Wait for motion buffer to finish
-      this.streamActive = false;
       appState.job.message = "Finishing motion buffer...";
       updateJobUI();
       for (let i = 0; i < 80; i++) {
@@ -642,6 +641,8 @@ class GrblWebSerial {
       await this.writeRaw("M5\n");
       await sleep(150);
       await this.writeRaw("?");
+      // Clear only now: an earlier clear let the final M5 ack be logged as unsolicited
+      this.streamActive = false;
 
       appState.job.active = false;
       appState.job.phase = "finished";
@@ -731,10 +732,11 @@ setInterval(() => {
 // ============================================================================
 
 function clampBox(b) {
-  const w = Math.max(5.0, Math.min(52.0, Number(b.width_mm)));
-  const h = Math.max(5.0, Math.min(52.0, Number(b.height_mm)));
-  const ox = Math.max(BED_MARGIN_MM, Math.min(BED_MM - BED_MARGIN_MM - w, Number(b.offset_x)));
-  const oy = Math.max(BED_MARGIN_MM, Math.min(BED_MM - BED_MARGIN_MM - h, Number(b.offset_y)));
+  // `|| fallback` keeps a NaN from an empty input field out of the box geometry
+  const w = Math.max(5.0, Math.min(52.0, Number(b.width_mm) || 5.0));
+  const h = Math.max(5.0, Math.min(52.0, Number(b.height_mm) || 5.0));
+  const ox = Math.max(BED_MARGIN_MM, Math.min(BED_MM - BED_MARGIN_MM - w, Number(b.offset_x) || BED_MARGIN_MM));
+  const oy = Math.max(BED_MARGIN_MM, Math.min(BED_MM - BED_MARGIN_MM - h, Number(b.offset_y) || BED_MARGIN_MM));
   return {
     offset_x: Math.round(ox * 100) / 100,
     offset_y: Math.round(oy * 100) / 100,
@@ -1040,7 +1042,8 @@ function analyzeGcode(text) {
     if (ms) maxS = Math.max(maxS, parseFloat(ms[1]));
     if (mf) maxF = Math.max(maxF, parseFloat(mf[1]));
   }
-  if (!Number.isFinite(minX)) minX = maxX = minY = maxY = 0;
+  if (!Number.isFinite(minX)) minX = maxX = 0;
+  if (!Number.isFinite(minY)) minY = maxY = 0;
   return {
     minX: Math.round(minX * 1000) / 1000,
     maxX: Math.round(maxX * 1000) / 1000,
@@ -1260,6 +1263,7 @@ function selectLayer(id, syncControls = true) {
 function renderMaterialList() {
   const list = $("matList");
   list.textContent = "";
+  $("matCount").textContent = `${MATERIALS.length} presets`;
   for (const m of MATERIALS) {
     const btn = document.createElement("button");
     btn.type = "button";

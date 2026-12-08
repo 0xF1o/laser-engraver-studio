@@ -289,6 +289,7 @@ header {
   border: 1px solid var(--border);
   background: rgba(59, 130, 246, 0.08);
 }
+.safety-box.low { background: rgba(34, 197, 94, 0.1); border-color: rgba(34, 197, 94, 0.38); color: #bbf7d0; }
 .safety-box.medium { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); color: #fde68a; }
 .safety-box.high { background: rgba(239, 68, 68, 0.13); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
 
