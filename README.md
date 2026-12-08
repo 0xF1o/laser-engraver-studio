@@ -50,6 +50,12 @@ and the [firmware resource notes](https://github.com/Hanboost/T1-Developer-Resou
 This is an independent tool: not affiliated with, endorsed by or supported by
 Hanboost, and it does not flash or modify firmware.
 
+**Experimental — use at your own risk.** The config tool writes the controller's
+raw firmware settings straight to its NVS. A wrong value can leave the engraver
+unreachable over WiFi or unable to bring up its network stack, and there is no
+undo — recovery may need a USB reflash. No warranty is given. Keep the machine on
+USB while experimenting and change one setting at a time.
+
 ## Deploy
 
 The repository root is the site. On Netlify or Cloudflare Pages: no build command, publish directory `/` (the default).
