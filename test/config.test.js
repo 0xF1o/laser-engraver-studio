@@ -217,3 +217,50 @@ test("scanConsoleCommand: a bare realtime byte is intentional, not corruption", 
   assert.deepEqual(c.scanConsoleCommand("!"), []);
   assert.deepEqual(c.scanConsoleCommand("~"), []);
 });
+
+// Verbatim shape of a real [ESP410] reply.
+const AP_LIST = [
+  '{"AP_LIST":[',
+  '{"SSID":"xxx",',
+  '"SIGNAL":"100",',
+  '"IS_PROTECTED":"1"',
+  '},',
+  '{"SSID":"DIRECT-5F-HP Color LJ 3302",',
+  '"SIGNAL":"32",',
+  '"IS_PROTECTED":"1"',
+  '},',
+  '{"SSID":"Guest",',
+  '"SIGNAL":"12",',
+  '"IS_PROTECTED":"0"',
+  '}',
+  ']}',
+  "ok",
+];
+
+test("parseApList: joins the JSON lines and ignores the ok", () => {
+  const list = c.parseApList(AP_LIST);
+  assert.equal(list.length, 3);
+  assert.equal(list[0].ssid, "xxx");
+  assert.equal(list[0].signal, 100);
+  assert.equal(list[0].secure, true);
+});
+
+test("parseApList: sorts strongest first and marks open networks", () => {
+  const list = c.parseApList(AP_LIST);
+  assert.deepEqual(list.map((a) => a.signal), [100, 32, 12]);
+  assert.equal(list[2].secure, false);
+});
+
+test("parseApList: keeps SSIDs with spaces and punctuation intact", () => {
+  const list = c.parseApList(AP_LIST);
+  assert.equal(list[1].ssid, "DIRECT-5F-HP Color LJ 3302");
+});
+
+test("parseApList: an empty scan is not an error", () => {
+  assert.deepEqual(c.parseApList(['{"AP_LIST":[', "]}", "ok"]), []);
+  assert.deepEqual(c.parseApList(['{"AP_LIST":[]}', "ok"]), []);
+});
+
+test("parseApList: rejects a non-JSON reply", () => {
+  assert.throws(() => c.parseApList(["error:3"]), /Could not parse the scan reply/);
+});

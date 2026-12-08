@@ -286,6 +286,88 @@ function firmwareSummary(fw) {
   return bits.join(" \u00b7 ") || "connected";
 }
 
+// Pure: [ESP410] returns {"AP_LIST":[{SSID,SIGNAL,IS_PROTECTED},...]} spread
+// over several lines, then "ok". SSIDs may contain anything, so parse, don't regex.
+function parseApList(lines) {
+  const body = lines.filter((l) => l !== "ok" && !l.startsWith("error:")).join("");
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch (_) {
+    throw new Error("Could not parse the scan reply.");
+  }
+  const list = Array.isArray(parsed.AP_LIST) ? parsed.AP_LIST : [];
+  return list
+    .map((ap) => ({ ssid: ap.SSID || "", signal: Number(ap.SIGNAL) || 0, secure: String(ap.IS_PROTECTED) === "1" }))
+    .filter((ap) => ap.ssid)
+    .sort((a, b) => b.signal - a.signal);
+}
+
+// --- scan UI -------------------------------------------------------------
+
+let lastScan = [];
+
+function renderScan(host) {
+  host.textContent = "";
+  if (!lastScan.length) {
+    const p = document.createElement("p");
+    p.className = "muted-sm";
+    p.textContent = "No networks found. Try Scan again.";
+    host.appendChild(p);
+    return;
+  }
+  for (const ap of lastScan) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "ap-row";
+    row.title = `Use "${ap.ssid}" as the network name`;
+
+    const name = document.createElement("span");
+    name.className = "ap-ssid";
+    name.textContent = ap.ssid;
+    row.appendChild(name);
+
+    const meta = document.createElement("span");
+    meta.className = "ap-meta";
+    meta.textContent = `${ap.signal}%${ap.secure ? " \u00b7 secured" : " \u00b7 open"}`;
+    row.appendChild(meta);
+
+    row.addEventListener("click", () => {
+      const target = document.querySelector('#settingsForm input[data-setting="Sta/SSID"]');
+      if (!target) return addLog("Read settings first", "warn");
+      target.value = ap.ssid;
+      target.dispatchEvent(new Event("input"));
+      target.focus();
+      addLog(`Network name set to "${ap.ssid}" \u2014 enter the password, then Set`, "ok");
+    });
+    host.appendChild(row);
+  }
+}
+
+async function scanNetworks() {
+  const host = $("scanResults");
+  const btn = $("btnScan");
+  btn.disabled = true;
+  btn.textContent = "Scanning\u2026";
+  try {
+    // The first call only starts the async scan; a second picks up the result.
+    let list = parseApList(await esp.command("[ESP410]", 6000));
+    if (!list.length) {
+      await new Promise((r) => setTimeout(r, 1500));
+      list = parseApList(await esp.command("[ESP410]", 6000));
+    }
+    lastScan = list;
+    renderScan(host);
+    addLog(`Found ${list.length} network${list.length === 1 ? "" : "s"}`, "ok");
+  } catch (err) {
+    addLog(err.message, "error");
+    host.textContent = "";
+  } finally {
+    btn.disabled = !esp.connected;
+    btn.textContent = "Scan";
+  }
+}
+
 // Pure: [ESP400] replies with pretty-printed JSON lines, then "ok".
 function parseSettings(lines) {
   const body = lines.filter((l) => l !== "ok" && !l.startsWith("error:")).join("");
@@ -376,6 +458,7 @@ function fieldFor(s) {
     input.value = s.V === undefined ? "" : String(s.V);
     input.autocomplete = "off";
     input.spellcheck = false;
+    input.dataset.setting = s.P;
   }
 
   if (isSecret(s)) {
@@ -459,6 +542,32 @@ function fieldFor(s) {
   return wrap;
 }
 
+function scanPanel() {
+  const wrap = document.createElement("div");
+  wrap.className = "scan";
+  const head = document.createElement("div");
+  head.className = "row row-between";
+  const title = document.createElement("span");
+  title.className = "muted-sm";
+  title.textContent = "Networks the controller can see \u2014 click one to fill in the name";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "btnScan";
+  btn.className = "btn btn-sm";
+  btn.textContent = "Scan";
+  btn.disabled = !esp.connected;
+  btn.addEventListener("click", scanNetworks);
+  head.appendChild(title);
+  head.appendChild(btn);
+  const results = document.createElement("div");
+  results.id = "scanResults";
+  results.className = "scan-results";
+  wrap.appendChild(head);
+  wrap.appendChild(results);
+  if (lastScan.length) renderScan(results);
+  return wrap;
+}
+
 function renderForm() {
   const host = $("settingsForm");
   host.textContent = "";
@@ -479,6 +588,7 @@ function renderForm() {
     h.textContent = group.title;
     section.appendChild(h);
     for (const s of present) section.appendChild(fieldFor(s));
+    if (group.title.startsWith("Station")) section.appendChild(scanPanel());
     host.appendChild(section);
   }
   if (!host.children.length) {
