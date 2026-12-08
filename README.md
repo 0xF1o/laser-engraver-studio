@@ -119,8 +119,13 @@ echo 'rm old.nc' | ./tools/laserfs.py 127.0.0.1:9790
 ```
 
 A scripted run exits non-zero if any command failed, which makes it usable in
-CI or a Makefile. There is **no download** — the firmware has no route that
-returns file contents; use `[ESP221]<path>` over serial for that.
+CI or a Makefile. Directories work: `mkdir`, `cd`, `ls <path>`, uploading into a
+subdirectory, and `rmdir` — which the firmware applies recursively, so it deletes
+a directory's contents too. The firmware understands no relative paths, so `..`
+and `.` are resolved locally before anything is sent.
+
+There is **no download** — the firmware has no route that returns file contents;
+use `[ESP221]<path>` over serial for that.
 
 Tests: `python3 test/laserfs.test.py` (stub server, no hardware needed).
 

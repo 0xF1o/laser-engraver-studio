@@ -96,12 +96,25 @@ class Card:
             raise RuntimeError(f"not JSON (HTTP {status}): {body[:200]!r}")
 
     def _path(self, target):
-        """Resolve a user-supplied path against the current directory."""
+        """Resolve a user-supplied path against the current directory.
+
+        The firmware understands no relative paths at all, so '..' and '.' are
+        resolved here rather than being sent on.
+        """
         if not target:
             return self.cwd
         if not target.startswith("/"):
             target = self.cwd.rstrip("/") + "/" + target
-        return target
+        parts = []
+        for part in target.split("/"):
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if parts:
+                    parts.pop()
+                continue
+            parts.append(part)
+        return "/" + "/".join(parts)
 
     # --- commands -----------------------------------------------------
     def ls(self, args):

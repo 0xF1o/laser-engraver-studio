@@ -164,6 +164,27 @@ class LaserfsTest(unittest.TestCase):
         self.assertIn("/sub/", out.stdout)
         self.assertIn("/sub", DIRS)
 
+    def test_dotdot_resolves_locally(self):
+        # the firmware understands no relative paths, so '..' must never reach it
+        out = self.run_tool("mkdir a\ncd a\nmkdir b\ncd b\npwd\ncd ..\npwd\ncd ../..\npwd\n")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("/a/b/", out.stdout)
+        self.assertIn("/a/", out.stdout)
+        self.assertNotIn("does not exist", out.stdout)
+
+    def test_rmdir_removes_a_non_empty_directory(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".nc", delete=False) as fh:
+            fh.write("M5\n")
+            src = fh.name
+        try:
+            out = self.run_tool(f"mkdir d\ncd d\nput {src} f.nc\ncd /\nrmdir d\n")
+        finally:
+            os.unlink(src)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("d deleted", out.stdout)
+        self.assertNotIn("/d", DIRS)
+
     def test_ls_shows_directories_as_dir(self):
         DIRS.add("/sub")
         out = self.run_tool("ls\n")
