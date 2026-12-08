@@ -135,3 +135,12 @@ test("preflight: a non-default $30 or an over-limit feed only warns", () => {
   assert.ok(appState.logs.slice(before2).some((l) => /exceeds the machine limit/.test(l.msg)));
   grbl.settings = {};
 });
+
+test("confirmations: every laser-firing button asks first", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "studio.js"), "utf8");
+  for (const id of ["btnEngrave", "btnSwatch"]) {
+    const block = src.slice(src.indexOf(`$("${id}").addEventListener`)).slice(0, 700);
+    assert.match(block, /confirmFire\(/, `${id} must confirm before firing`);
+    assert.match(block, /if \(!ok\) return;/, `${id} must honour a cancelled dialog`);
+  }
+});

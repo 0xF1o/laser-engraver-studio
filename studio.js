@@ -13,6 +13,7 @@ const MAX_FEED = 1000;
 const S_MAX = 1000;
 const GRBL_RX_BUFFER = 120; // Safe character-counting window (fits standard 128B & 512B GRBL RX buffers)
 const HANDLE_RADIUS_PX = 9;
+const SWATCH_POWERS = [300, 500, 700, 900]; // one bar each, so a new material can be judged in one burn
 
 // 10 presets calibrated for the 1.6 W Hanboost T1 Pro (not 500 mW)
 const MATERIALS = [
@@ -219,6 +220,11 @@ function notify(msg, level = "error") {
   el.className = "notice " + level;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => el.classList.add("hidden"), 6000);
+}
+
+// Every action that fires the laser starts with an explicit confirmation.
+function confirmFire(title, details) {
+  return confirm(`${title}\n\n${details.join("\n")}\n\nConfirm the safety lid is closed, the area is ventilated, and keep this browser tab visible.`);
 }
 
 function renderConsole() {
@@ -1096,7 +1102,7 @@ function generateFrameGcode(w, h, ox, oy, framePower = 15, loops = 2) {
 }
 
 function generateSwatchGcode(feedRate = 950) {
-  const powers = [300, 500, 700, 900];
+  const powers = SWATCH_POWERS;
   const boxW = 4.0, boxH = 5.0, gap = 1.5, step = 0.14;
   const nRows = Math.round(boxH / step);
   const out = [
@@ -2241,6 +2247,12 @@ function wireEvents() {
   });
 
   $("btnSwatch").addEventListener("click", async () => {
+    const ok = confirmFire("Burn the power calibration swatch?", [
+      `Four 4 × 5 mm bars at ${SWATCH_POWERS.map((p) => "S" + p).join(" / ")}`,
+      `Feed: ${appState.feed} mm/min · ${appState.laserMode}`,
+      "Use an offcut — this burn is scrap.",
+    ]);
+    if (!ok) return;
     try {
       await grbl.streamGcode("Power Calibration Swatch", appState.swatchGcode, { homeFirst: $("chkHomeFirst").checked });
     } catch (err) { notify(err.message); }
@@ -2248,13 +2260,11 @@ function wireEvents() {
 
   $("btnEngrave").addEventListener("click", async () => {
     const mat = MATERIALS.find((m) => m.id === appState.materialId);
-    const ok = confirm(
-      `Start 1.6 W laser job over USB?\n\n` +
-      `Material: ${mat ? mat.name : appState.materialId}\n` +
-      `Power: ${$("lblPowerPct").textContent} (${$("lblPowerS").textContent})\n` +
-      `Feed: ${$("lblFeed").textContent} mm/min · Passes: ${appState.passes}\n\n` +
-      `Confirm safety lid is closed, area is ventilated, and keep this browser tab visible.`
-    );
+    const ok = confirmFire("Start 1.6 W laser job over USB?", [
+      `Material: ${mat ? mat.name : appState.materialId}`,
+      `Power: ${$("lblPowerPct").textContent} (${$("lblPowerS").textContent})`,
+      `Feed: ${$("lblFeed").textContent} mm/min · Passes: ${appState.passes} · ${appState.laserMode}`,
+    ]);
     if (!ok) return;
     const syStr = $("inpStartY").value.trim();
     const startY = syStr ? parseFloat(syStr) : null;
