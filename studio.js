@@ -7,6 +7,8 @@
 
 const BED_MM = 55.0;
 const BED_MARGIN_MM = 1.0;
+const MIN_LAYER_MM = 5.0;
+const MAX_LAYER_MM = 52.0; // BED_MM minus a 1 mm margin either side
 const MAX_FEED = 1000;
 const S_MAX = 1000;
 const GRBL_RX_BUFFER = 120; // Safe character-counting window (fits standard 128B & 512B GRBL RX buffers)
@@ -192,7 +194,9 @@ const appState = {
 };
 
 function $(id) {
-  return document.getElementById(id);
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing element #${id}`);
+  return el;
 }
 
 function addLog(msg, level = "info") {
@@ -201,6 +205,19 @@ function addLog(msg, level = "info") {
   appState.logs.push({ ts, level, msg: String(msg) });
   if (appState.logs.length > 140) appState.logs.shift();
   renderConsole();
+}
+
+let noticeTimer = null;
+
+// Non-blocking replacement for alert(): shows a toast and keeps the message in
+// the GRBL console, so a running job is never interrupted by a modal.
+function notify(msg, level = "error") {
+  addLog(msg, level);
+  const el = $("notice");
+  el.textContent = msg;
+  el.className = "notice " + level;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => el.classList.add("hidden"), 6000);
 }
 
 function renderConsole() {
@@ -673,6 +690,14 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function debounce(fn, ms) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
 // ============================================================================
 // Screen Wake Lock & USB Keepalive Loop
 // ============================================================================
@@ -731,10 +756,14 @@ setInterval(() => {
 // Client-Side Image / Text Layer Rendering & G-code Generation
 // ============================================================================
 
+function clampMm(v, fallback) {
+  return Math.max(MIN_LAYER_MM, Math.min(MAX_LAYER_MM, Number(v) || fallback));
+}
+
 function clampBox(b) {
   // `|| fallback` keeps a NaN from an empty input field out of the box geometry
-  const w = Math.max(5.0, Math.min(52.0, Number(b.width_mm) || 5.0));
-  const h = Math.max(5.0, Math.min(52.0, Number(b.height_mm) || 5.0));
+  const w = clampMm(b.width_mm, MIN_LAYER_MM);
+  const h = clampMm(b.height_mm, MIN_LAYER_MM);
   const ox = Math.max(BED_MARGIN_MM, Math.min(BED_MM - BED_MARGIN_MM - w, Number(b.offset_x) || BED_MARGIN_MM));
   const oy = Math.max(BED_MARGIN_MM, Math.min(BED_MM - BED_MARGIN_MM - h, Number(b.offset_y) || BED_MARGIN_MM));
   return {
@@ -855,6 +884,10 @@ function renderImageLayer(layer, pxPerMm) {
     }
   }
 
+  finalizeMask(layer, bits, tw, th);
+}
+
+function finalizeMask(layer, bits, tw, th) {
   layer.maskW = tw;
   layer.maskH = th;
   layer.maskBits = bits;
@@ -1017,10 +1050,7 @@ function renderTextLayer(layer, pxPerMm) {
     bits[i] = data[i * 4] >= 115 ? 1 : 0;
   }
 
-  layer.maskW = tw;
-  layer.maskH = th;
-  layer.maskBits = bits;
-  layer.previewCanvas = maskBitsToPreviewCanvas(bits, tw, th);
+  finalizeMask(layer, bits, tw, th);
 }
 
 function generateFrameGcode(w, h, ox, oy, framePower = 15, loops = 2) {
@@ -1101,7 +1131,8 @@ function analyzeGcode(text) {
   };
 }
 
-function rebuildCompositeGcode(rerenderLayers = false) {
+// State -> G-code only. No DOM: commit() below is the single place that draws.
+function rebuildCompositeGcode() {
   const res = appState.pxPerMm;
   const feed = appState.feed;
   const powerS = appState.powerS;
@@ -1109,10 +1140,7 @@ function rebuildCompositeGcode(rerenderLayers = false) {
   const overscan = appState.overscanMm;
   appState.swatchGcode = generateSwatchGcode(feed);
 
-  if (appState.mode === "gcode") {
-    updateDesignSummaryUI();
-    return;
-  }
+  if (appState.mode === "gcode") return;
 
   if (!appState.layers.length) {
     appState.mode = "empty";
@@ -1120,8 +1148,6 @@ function rebuildCompositeGcode(rerenderLayers = false) {
     appState.frameGcode = "";
     appState.bounds = null;
     appState.estMinutes = 0;
-    updateDesignSummaryUI();
-    drawBed();
     return;
   }
 
@@ -1131,10 +1157,7 @@ function rebuildCompositeGcode(rerenderLayers = false) {
 
   let minXmm = BED_MM, minYmm = BED_MM, maxXmm = 0, maxYmm = 0;
   for (const layer of appState.layers) {
-    if (rerenderLayers || !layer.maskBits) {
-      if (layer.kind === "image") renderImageLayer(layer, res);
-      else renderTextLayer(layer, res);
-    }
+    if (!layer.maskBits) renderLayer(layer);
     minXmm = Math.min(minXmm, layer.offset_x);
     minYmm = Math.min(minYmm, layer.offset_y);
     maxXmm = Math.max(maxXmm, layer.offset_x + layer.width_mm);
@@ -1167,10 +1190,7 @@ function rebuildCompositeGcode(rerenderLayers = false) {
   const cropY0 = Math.max(0, bedPx - Math.round(maxYmm * res));
   const cw = cropX1 - cropX0;
   const ch = cropY1 - cropY0;
-  if (cw <= 0 || ch <= 0) {
-    updateDesignSummaryUI();
-    return;
-  }
+  if (cw <= 0 || ch <= 0) return;
 
   const dx = 1 / res;
   const dy = 1 / res;
@@ -1259,9 +1279,24 @@ function rebuildCompositeGcode(rerenderLayers = false) {
   appState.bounds = analyzeGcode(appState.engraveGcode);
   const estDist = burnRows * passes * (compW + 2 * overscan);
   appState.estMinutes = Math.round(((estDist / feed) * 1.18) * 10) / 10;
+}
 
+function renderLayer(layer) {
+  if (layer.kind === "image") renderImageLayer(layer, appState.pxPerMm);
+  else renderTextLayer(layer, appState.pxPerMm);
+}
+
+// The single entry point after any change to appState or a layer. Pass the
+// layer you touched with rerender when its geometry or look changed, or
+// `all` when the resolution changed and every mask is stale.
+function commit({ layer = null, rerender = false, all = false } = {}) {
+  if (all) appState.layers.forEach(renderLayer);
+  else if (layer && rerender) renderLayer(layer);
+  rebuildCompositeGcode();
+  renderLayersBar();
   updateDesignSummaryUI();
   drawBed();
+  syncPlacementInputs(layer || getSelectedLayer());
 }
 
 // ============================================================================
@@ -1371,7 +1406,7 @@ function selectMaterial(id, rebuild = true) {
   sb.appendChild(document.createElement("br"));
   sb.appendChild(document.createTextNode("Warning: " + mat.safety_note));
 
-  if (rebuild) rebuildCompositeGcode(resChanged);
+  if (rebuild) commit({ all: resChanged });
 }
 
 function syncParamLabels() {
@@ -1390,7 +1425,7 @@ function applyManualParams() {
   appState.pxPerMm = newRes;
   appState.passes = Math.max(1, Math.min(12, parseInt($("inpPasses").value, 10) || 1));
   syncParamLabels();
-  rebuildCompositeGcode(resChanged);
+  commit({ all: resChanged });
 }
 
 function renderLayersBar() {
@@ -1422,7 +1457,7 @@ function renderLayersBar() {
       appState.layers = appState.layers.filter((item) => item.id !== l.id);
       if (appState.selectedLayerId === l.id) appState.selectedLayerId = null;
       selectLayer(appState.layers.length ? appState.layers[appState.layers.length - 1].id : null, true);
-      rebuildCompositeGcode(false);
+      commit();
     });
 
     chip.appendChild(label);
@@ -1772,10 +1807,10 @@ function initBedEvents() {
     } else {
       let x0 = o.offset_x, y0 = o.offset_y;
       let x1 = o.offset_x + o.width_mm, y1 = o.offset_y + o.height_mm;
-      if (dragState.mode.includes("w")) x0 = Math.min(x1 - 5.0, Math.max(BED_MARGIN_MM, snapMm(o.offset_x + dx)));
-      if (dragState.mode.includes("e")) x1 = Math.max(x0 + 5.0, Math.min(BED_MM - BED_MARGIN_MM, snapMm(o.offset_x + o.width_mm + dx)));
-      if (dragState.mode.includes("s")) y0 = Math.min(y1 - 5.0, Math.max(BED_MARGIN_MM, snapMm(o.offset_y + dy)));
-      if (dragState.mode.includes("n")) y1 = Math.max(y0 + 5.0, Math.min(BED_MM - BED_MARGIN_MM, snapMm(o.offset_y + o.height_mm + dy)));
+      if (dragState.mode.includes("w")) x0 = Math.min(x1 - MIN_LAYER_MM, Math.max(BED_MARGIN_MM, snapMm(o.offset_x + dx)));
+      if (dragState.mode.includes("e")) x1 = Math.max(x0 + MIN_LAYER_MM, Math.min(BED_MM - BED_MARGIN_MM, snapMm(o.offset_x + o.width_mm + dx)));
+      if (dragState.mode.includes("s")) y0 = Math.min(y1 - MIN_LAYER_MM, Math.max(BED_MARGIN_MM, snapMm(o.offset_y + dy)));
+      if (dragState.mode.includes("n")) y1 = Math.max(y0 + MIN_LAYER_MM, Math.min(BED_MM - BED_MARGIN_MM, snapMm(o.offset_y + o.height_mm + dy)));
 
       let nw = x1 - x0;
       let nh = y1 - y0;
@@ -1819,12 +1854,7 @@ function initBedEvents() {
     const target = appState.layers.find((l) => l.id === layerId);
     if (target && (resized || moved)) {
       Object.assign(target, box);
-      if (resized) {
-        if (target.kind === "image") renderImageLayer(target, appState.pxPerMm);
-        else renderTextLayer(target, appState.pxPerMm);
-      }
-      renderLayersBar();
-      rebuildCompositeGcode(false);
+      commit({ layer: target, rerender: resized });
     } else {
       drawBed();
     }
@@ -1840,7 +1870,7 @@ function initBedEvents() {
 
 async function addImageFromFile() {
   const fileEl = $("imgFile");
-  if (!fileEl.files || !fileEl.files.length) return alert("Select an image file first.");
+  if (!fileEl.files || !fileEl.files.length) return notify("Select an image file first.", "warn");
   const file = fileEl.files[0];
 
   const bitmap = await createImageBitmap(file);
@@ -1853,8 +1883,8 @@ async function addImageFromFile() {
   sctx.drawImage(bitmap, 0, 0);
   bitmap.close();
 
-  let w = Math.max(5, Math.min(52, parseFloat($("imgW").value) || 34));
-  let h = Math.max(5, Math.min(52, parseFloat($("imgH").value) || 34));
+  let w = clampMm(parseFloat($("imgW").value), 34);
+  let h = clampMm(parseFloat($("imgH").value), 34);
   const aspect = srcCanvas.width / Math.max(1, srcCanvas.height);
   if (w / h > aspect) w = h * aspect;
   else h = w / aspect;
@@ -1886,12 +1916,12 @@ async function addImageFromFile() {
   appState.mode = "layers";
   fileEl.value = "";
   selectLayer(layer.id, true);
-  rebuildCompositeGcode(false);
+  commit();
 }
 
 function addTextLayer() {
   const text = $("txtInput").value.trim();
-  if (!text) return alert("Enter some text first.");
+  if (!text) return notify("Enter some text first.", "warn");
 
   if (appState.mode === "gcode") {
     appState.layers = [];
@@ -1899,8 +1929,8 @@ function addTextLayer() {
     appState.mode = "layers";
   }
 
-  const w = Math.max(5, Math.min(52, parseFloat($("txtWidth").value) || 36));
-  const h = Math.max(5, Math.min(52, parseFloat($("txtHeight").value) || 14));
+  const w = clampMm(parseFloat($("txtWidth").value), 36);
+  const h = clampMm(parseFloat($("txtHeight").value), 14);
   const oy = appState.layers.length && h <= 16 ? 2.5 : (BED_MM - h) / 2;
   const box = clampBox({ offset_x: (BED_MM - w) / 2, offset_y: oy, width_mm: w, height_mm: h });
   const firstLine = text.split(/\r?\n/)[0].slice(0, 20);
@@ -1924,16 +1954,16 @@ function addTextLayer() {
   appState.layers.push(layer);
   appState.mode = "layers";
   selectLayer(layer.id, true);
-  rebuildCompositeGcode(false);
+  commit();
 }
 
 function updateSelectedTextLayer() {
   const layer = getSelectedLayer();
   if (!layer || layer.kind !== "text") return;
   const text = $("txtInput").value.trim();
-  if (!text) return alert("Text cannot be empty.");
-  const w = Math.max(5, Math.min(52, parseFloat($("txtWidth").value) || layer.width_mm));
-  const h = Math.max(5, Math.min(52, parseFloat($("txtHeight").value) || layer.height_mm));
+  if (!text) return notify("Text cannot be empty.", "warn");
+  const w = clampMm(parseFloat($("txtWidth").value), layer.width_mm);
+  const h = clampMm(parseFloat($("txtHeight").value), layer.height_mm);
   Object.assign(layer, clampBox({ offset_x: layer.offset_x, offset_y: layer.offset_y, width_mm: w, height_mm: h }));
   layer.text = text;
   layer.title = `"${text.split(/\r?\n/)[0].slice(0, 20)}"`;
@@ -1941,9 +1971,7 @@ function updateSelectedTextLayer() {
   layer.align = $("txtAlign").value;
   layer.border_style = $("txtBorder").value;
   layer.letter_spacing_mm = Math.max(0, parseFloat($("txtSpacing").value) || 0);
-  renderTextLayer(layer, appState.pxPerMm);
-  renderLayersBar();
-  rebuildCompositeGcode(false);
+  commit({ layer, rerender: true });
 }
 
 function setThreshold(v) {
@@ -1990,25 +2018,24 @@ function updateSelectedImageOpts() {
   layer.adjust = readAdjust();
   layer.invert = $("imgInvert").checked;
   layer.dither = $("imgDither").checked;
-  renderImageLayer(layer, appState.pxPerMm);
-  rebuildCompositeGcode(false);
+  commit({ layer, rerender: true });
 }
 
 async function loadGcodeFile() {
   const fileEl = $("gcFile");
-  if (!fileEl.files || !fileEl.files.length) return alert("Select a .gcode file first.");
+  if (!fileEl.files || !fileEl.files.length) return notify("Select a .gcode file first.", "warn");
   const file = fileEl.files[0];
   const text = await file.text();
   const b = analyzeGcode(text);
-  if (b.commands === 0) return alert("No valid G-code commands found.");
+  if (b.commands === 0) return notify("No valid G-code commands found.", "warn");
   if (b.hasUnsafeDollar) {
-    return alert("Blocked: uploaded G-code contains firmware-modifying $ settings commands ($0=.. / $RST).");
+    return notify("Blocked: uploaded G-code contains firmware-modifying $ settings commands ($0=.. / $RST).");
   }
   if (b.maxX > BED_MM + 0.5 || b.maxY > BED_MM + 0.5 || b.minX < -0.1 || b.minY < -0.1) {
-    return alert(`Blocked: G-code bounds X[${b.minX}..${b.maxX}] Y[${b.minY}..${b.maxY}] exceed the 55 × 55 mm bed.`);
+    return notify(`Blocked: G-code bounds X[${b.minX}..${b.maxX}] Y[${b.minY}..${b.maxY}] exceed the 55 × 55 mm bed.`);
   }
   if (b.maxS > S_MAX) {
-    return alert(`Blocked: laser power S${b.maxS} exceeds safe max S${S_MAX}.`);
+    return notify(`Blocked: laser power S${b.maxS} exceeds safe max S${S_MAX}.`);
   }
 
   appState.layers = [];
@@ -2027,9 +2054,7 @@ async function loadGcodeFile() {
   appState.bounds = b;
   appState.estMinutes = 0;
   fileEl.value = "";
-  renderLayersBar();
-  updateDesignSummaryUI();
-  drawBed();
+  commit();
   addLog(`Loaded G-code '${appState.rawGcodeTitle}' (${b.commands} lines, bounds OK)`, "ok");
 }
 
@@ -2070,7 +2095,7 @@ function wireEvents() {
     } catch (err) {
       if (err && err.name !== "NotFoundError") {
         addLog("USB connect error: " + err.message, "error");
-        alert(err.message);
+        notify(err.message);
       }
     }
   });
@@ -2109,12 +2134,7 @@ function wireEvents() {
       if ([ox, oy, w, h].some(Number.isNaN)) return;
       const resized = Math.abs(w - layer.width_mm) > 0.05 || Math.abs(h - layer.height_mm) > 0.05;
       Object.assign(layer, clampBox({ offset_x: ox, offset_y: oy, width_mm: w, height_mm: h }));
-      if (resized) {
-        if (layer.kind === "image") renderImageLayer(layer, appState.pxPerMm);
-        else renderTextLayer(layer, appState.pxPerMm);
-      }
-      renderLayersBar();
-      rebuildCompositeGcode(false);
+      commit({ layer, rerender: resized });
     });
   }
 
@@ -2125,8 +2145,7 @@ function wireEvents() {
     if (axis !== "v") box.offset_x = (BED_MM - layer.width_mm) / 2;
     if (axis !== "h") box.offset_y = (BED_MM - layer.height_mm) / 2;
     Object.assign(layer, clampBox(box));
-    syncPlacementInputs(layer);
-    rebuildCompositeGcode(false);
+    commit({ layer });
   };
   $("btnCenterH").addEventListener("click", () => placeLayer("h"));
   $("btnCenterV").addEventListener("click", () => placeLayer("v"));
@@ -2135,16 +2154,12 @@ function wireEvents() {
   $("btnFill").addEventListener("click", () => {
     const layer = getSelectedLayer();
     if (!layer) return;
-    const span = 52; // clampBox maximum, 1 mm margin either side of the bed
+    const span = MAX_LAYER_MM;
     const aspect = layer.width_mm / Math.max(0.1, layer.height_mm);
     let w = span, h = span / aspect;
     if (h > span) { h = span; w = span * aspect; }
     Object.assign(layer, clampBox({ offset_x: (BED_MM - w) / 2, offset_y: (BED_MM - h) / 2, width_mm: w, height_mm: h }));
-    if (layer.kind === "image") renderImageLayer(layer, appState.pxPerMm);
-    else renderTextLayer(layer, appState.pxPerMm);
-    syncPlacementInputs(layer);
-    renderLayersBar();
-    rebuildCompositeGcode(false);
+    commit({ layer, rerender: true });
   });
 
   $("btnClear").addEventListener("click", () => {
@@ -2157,10 +2172,7 @@ function wireEvents() {
     appState.bounds = null;
     appState.estMinutes = 0;
     $("btnUpdateText").classList.add("hidden");
-    syncPlacementInputs(null);
-    renderLayersBar();
-    updateDesignSummaryUI();
-    drawBed();
+    commit();
   });
 
   // Image / Text / G-code tabs
@@ -2169,9 +2181,13 @@ function wireEvents() {
   });
   $("btnAddImage").addEventListener("click", addImageFromFile);
   $("imgThresh").addEventListener("change", updateSelectedImageOpts);
-  $("imgThreshRange").addEventListener("input", () => { setThreshold($("imgThreshRange").value); updateSelectedImageOpts(); });
+  // Dragging a slider fires input events continuously; each one re-renders the
+  // layer and rebuilds the whole composite G-code. Labels update immediately,
+  // the expensive part waits for a short pause.
+  const applyImageOpts = debounce(updateSelectedImageOpts, 80);
+  $("imgThreshRange").addEventListener("input", () => { setThreshold($("imgThreshRange").value); applyImageOpts(); });
   for (const id of ["imgBright", "imgContrast", "imgGamma", "imgBlur"]) {
-    $(id).addEventListener("input", () => { syncAdjustLabels(); updateSelectedImageOpts(); });
+    $(id).addEventListener("input", () => { syncAdjustLabels(); applyImageOpts(); });
   }
   $("btnResetAdjust").addEventListener("click", () => { syncAdjustUI(ADJ_DEFAULTS); updateSelectedImageOpts(); });
   $("imgInvert").addEventListener("change", updateSelectedImageOpts);
@@ -2199,13 +2215,13 @@ function wireEvents() {
   $("btnFrame").addEventListener("click", async () => {
     try {
       await grbl.streamGcode("Frame Preview", appState.frameGcode, { homeFirst: $("chkHomeFirst").checked });
-    } catch (err) { alert(err.message); }
+    } catch (err) { notify(err.message); }
   });
 
   $("btnSwatch").addEventListener("click", async () => {
     try {
       await grbl.streamGcode("Power Calibration Swatch", appState.swatchGcode, { homeFirst: $("chkHomeFirst").checked });
-    } catch (err) { alert(err.message); }
+    } catch (err) { notify(err.message); }
   });
 
   $("btnEngrave").addEventListener("click", async () => {
@@ -2226,7 +2242,7 @@ function wireEvents() {
         homeFirst: $("chkHomeFirst").checked,
         startY: Number.isFinite(startY) ? startY : null,
       });
-    } catch (err) { alert(err.message); }
+    } catch (err) { notify(err.message); }
   });
 
   $("btnPause").addEventListener("click", () => grbl.pause());
@@ -2234,7 +2250,7 @@ function wireEvents() {
 
   // Machine & Jog
   const runCmd = async (cmd, wait = 5000) => {
-    try { await grbl.sendCommand(cmd, wait); } catch (err) { alert(err.message); }
+    try { await grbl.sendCommand(cmd, wait); } catch (err) { notify(err.message); }
   };
   $("btnHome").addEventListener("click", () => runCmd("$H", 25000));
   $("btnJogHome").addEventListener("click", () => runCmd("$H", 25000));
@@ -2248,7 +2264,7 @@ function wireEvents() {
     try {
       await grbl.sendCommand("M5", 1000);
       await grbl.sendCommand(`G90 G0 X${tx.toFixed(3)} Y${ty.toFixed(3)} F800`, 5000);
-    } catch (err) { alert(err.message); }
+    } catch (err) { notify(err.message); }
   };
   $("btnJogUp").addEventListener("click", () => jog(0, 1));
   $("btnJogDown").addEventListener("click", () => jog(0, -1));
@@ -2263,7 +2279,7 @@ function wireEvents() {
     }
     $("rawCmd").value = "";
     if (cmd === "?") {
-      try { await grbl.writeRaw("?"); } catch (err) { alert(err.message); }
+      try { await grbl.writeRaw("?"); } catch (err) { notify(err.message); }
       return;
     }
     await runCmd(cmd, 3000);
@@ -2287,14 +2303,11 @@ function init() {
     fontSel.appendChild(opt);
   }
   selectMaterial("cardboard", false);
-  appState.swatchGcode = generateSwatchGcode(appState.feed);
-  renderLayersBar();
-  updateDesignSummaryUI();
-  updateHeaderUI();
-  updateKeepaliveUI();
   initBedEvents();
   wireEvents();
-  drawBed();
+  commit();
+  updateHeaderUI();
+  updateKeepaliveUI();
   requestWakeLock();
   addLog("Studio ready (100% client-side Web Serial). Click 'Connect USB' to pair your engraver.", "info");
 }

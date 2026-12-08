@@ -30,6 +30,16 @@ Web Serial requires a secure context: any `https://` host works, and so does `lo
 python3 -m http.server 8765
 ```
 
+## Tests
+
+The G-code maths, the image pipeline and the GRBL streaming loop are covered by
+`node --test`, with a small DOM stub in `test/harness.js` so `studio.js` can be
+loaded outside a browser. No dependencies, no build step.
+
+```bash
+node --test test/*.test.js
+```
+
 ## Files
 
 ```text
@@ -39,6 +49,7 @@ python3 -m http.server 8765
 ├── fonts/              # Space Grotesk, JetBrains Mono, Bevan, Alfa Slab One (OFL 1.1)
 ├── favicon.svg
 ├── _headers            # CSP + Permissions-Policy for Netlify / Cloudflare Pages
+├── test/               # node --test suite + DOM stub harness
 └── VENDORED.md         # Upstream source and local changes
 ```
 

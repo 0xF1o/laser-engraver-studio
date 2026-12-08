@@ -483,6 +483,23 @@ progress.progress-el::-moz-progress-bar {
 
 .muted { color: var(--muted); font-size: 12px; }
 .muted-sm { color: var(--muted); font-size: 11.5px; }
+
+.notice {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 40;
+  max-width: 420px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(22, 22, 30, 0.97);
+  font-size: 12.5px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+}
+.notice.error { border-color: rgba(239, 68, 68, 0.55); color: #fecaca; }
+.notice.warn { border-color: rgba(245, 158, 11, 0.55); color: #fde68a; }
+.notice.ok { border-color: rgba(34, 197, 94, 0.5); color: #bbf7d0; }
 .job-msg { min-height: 16px; }
 
 .studio-footer {
