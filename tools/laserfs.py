@@ -160,9 +160,12 @@ class Card:
         )
         if data.get("status") not in (None, "Ok"):
             raise RuntimeError(f"upload rejected: {data['status']}")
+        # The reply always lists the card root, so a file uploaded into a
+        # subdirectory legitimately is not in it.
         base = name.rsplit("/", 1)[-1]
         listed = any(f.get("name") == base for f in data.get("files", []))
-        print(f"uploaded {name} ({len(payload)} bytes)" + ("" if listed else " (not listed yet)"))
+        hint = "" if listed or self.cwd != "/" else " (not in the listing - check the card)"
+        print(f"uploaded {name} ({len(payload)} bytes){hint}")
 
     def _action(self, action, args, what):
         if not args:
