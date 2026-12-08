@@ -184,6 +184,7 @@ const appState = {
   keepaliveEnabled: true,
   keepalivePings: 0,
   wakeLock: null,
+  sd: { files: [], job: null }, // SD card listing, and a job running from the card
   job: {
     active: false,
     phase: "idle",
@@ -499,6 +500,8 @@ class GrblWebSerial {
     appState.job.active = false;
     appState.job.phase = "aborted";
     appState.job.message = "Stopped by user — laser OFF";
+    // 0x18 makes the firmware close any SD file it was streaming.
+    if (appState.sd.job) finishSdJob("aborted");
     updateJobUI();
     updateHeaderUI();
   }
@@ -1583,17 +1586,167 @@ function fmtTime(sec) {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
+// Pure: [ESP210] answers with [FILE:/name|SIZE:n] lines then an [SD Free:..] line.
+function parseSdList(lines) {
+  const files = [];
+  let summary = null;
+  for (const line of lines) {
+    const f = /^\[FILE:(.*?)\|SIZE:(\d+)\]$/.exec(line);
+    if (f) {
+      files.push({ name: f[1], size: Number(f[2]) });
+      continue;
+    }
+    const s = /^\[SD Free:(.*?) Used:(.*?) Total:(.*?)\]$/.exec(line);
+    if (s) summary = { free: s[1], used: s[2], total: s[3] };
+  }
+  return { files, summary };
+}
+
+function humanSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(2)} MB`;
+}
+
+async function refreshSdList() {
+  try {
+    const { files, summary } = parseSdList(await grbl.sendCommand("[ESP210]", 8000));
+    appState.sd.files = files;
+    renderSdList(summary);
+    addLog(`SD card: ${files.length} file(s)`, "ok");
+  } catch (err) {
+    notify(err.message);
+  }
+}
+
+function renderSdList(summary) {
+  const host = $("sdFiles");
+  host.textContent = "";
+  const files = appState.sd.files;
+  if (!files.length) {
+    const p = document.createElement("p");
+    p.className = "muted-sm";
+    p.textContent = summary ? "No files on the card." : "Press List to read the card.";
+    host.appendChild(p);
+  }
+  for (const f of files) {
+    const row = document.createElement("div");
+    row.className = "sd-row";
+
+    const name = document.createElement("span");
+    name.className = "sd-name";
+    name.textContent = f.name.replace(/^\//, "");
+    name.title = f.name;
+    row.appendChild(name);
+
+    const size = document.createElement("span");
+    size.className = "sd-size";
+    size.textContent = humanSize(f.size);
+    row.appendChild(size);
+
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "btn btn-sm";
+    run.textContent = "Run";
+    run.disabled = !grbl.connected || appState.job.active;
+    run.addEventListener("click", () => runSdFile(f.name));
+    row.appendChild(run);
+    host.appendChild(row);
+  }
+  $("sdSummary").textContent = summary
+    ? `${files.length} file${files.length === 1 ? "" : "s"} \u00b7 ${summary.free} free of ${summary.total}`
+    : "";
+}
+
+// The firmware runs the file itself ([ESP220]) and closes it on reset, so STOP
+// still kills the laser mid-job. We only watch the status stream.
+async function runSdFile(name) {
+  if (!grbl.connected) return notify("Connect the engraver first", "warn");
+  if (appState.job.active) return notify("A job is already running", "warn");
+  if (grbl.state.startsWith("Door")) return notify(`Safety lid is open (${grbl.state})`, "error");
+  if (grbl.state.startsWith("Alarm")) return notify(`Machine is in ${grbl.state}. Home or unlock first.`, "error");
+
+  const ok = confirmFire(`Run "${name}" from the SD card?`, [
+    "The controller streams the file itself; progress is not reported, only position.",
+    "STOP / LASER OFF still aborts it and turns the laser off.",
+  ]);
+  if (!ok) return;
+
+  let lines;
+  try {
+    lines = await grbl.sendCommand(`[ESP220]${name}`, 8000);
+  } catch (err) {
+    return notify(err.message);
+  }
+  const refused = lines.find((l) => /^(Busy|Alarm)$/.test(l) || l.startsWith("error:"));
+  if (refused) return notify(`Controller refused to start: ${refused}`);
+
+  appState.sd.job = { name, startedAt: Date.now(), sawBusy: false };
+  appState.job = {
+    active: true,
+    phase: "sd",
+    acked: 0,
+    total: 0,
+    percent: 0,
+    elapsedS: 0,
+    etaS: 0,
+    message: `Running ${name} from the SD card`,
+  };
+  addLog(`SD job started: ${name}`, "ok");
+  if (appState.keepaliveEnabled) requestWakeLock();
+  updateJobUI();
+  renderSdList();
+}
+
+// Polled once a second while an SD job runs: no line count is available, so the
+// clock and the live position are the only progress there is.
+function pollSdJob() {
+  const job = appState.sd.job;
+  if (!job || !grbl.connected) return;
+  job.elapsedS = (Date.now() - job.startedAt) / 1000;
+  appState.job.elapsedS = job.elapsedS;
+
+  if (grbl.state !== "Idle") job.sawBusy = true;
+  if (job.sawBusy && grbl.state === "Idle") return finishSdJob("finished");
+  // a file of only comments or settings never leaves Idle - don't poll forever
+  if (!job.sawBusy && job.elapsedS > 5) return finishSdJob("finished");
+
+  grbl.writeRaw("?").catch(() => {});
+  updateJobUI();
+}
+
+function finishSdJob(reason) {
+  const job = appState.sd.job;
+  if (!job) return;
+  appState.sd.job = null;
+  const elapsed = (Date.now() - job.startedAt) / 1000;
+  appState.job.active = false;
+  appState.job.phase = reason;
+  appState.job.etaS = 0;
+  appState.job.message = reason === "finished"
+    ? `Finished ${job.name} \u2014 laser OFF`
+    : `Stopped ${job.name}`;
+  addLog(appState.job.message, reason === "finished" ? "ok" : "warn");
+  updateJobUI();
+  renderSdList();
+  updateHeaderUI();
+}
+
+setInterval(pollSdJob, 1000);
+
 function updateJobUI() {
   const j = appState.job;
   const hasDesign = appState.mode !== "empty" && Boolean(appState.engraveGcode);
   const conn = grbl.connected;
 
+  const sd = appState.sd.job;
   $("jobPhase").textContent = j.phase;
-  $("progBar").value = j.percent || 0;
-  $("stPct").textContent = `${j.percent || 0}%`;
+  $("progBar").value = sd ? 0 : j.percent || 0;
+  $("stPct").textContent = sd ? "—" : `${j.percent || 0}%`;
   $("stElapsed").textContent = fmtTime(j.elapsedS);
-  $("stEta").textContent = j.active ? fmtTime(j.etaS) : "—";
+  $("stEta").textContent = sd ? "—" : j.active ? fmtTime(j.etaS) : "—";
   $("jobMsg").textContent = j.message || "";
+  $("btnSdList").disabled = !conn || j.active;
 
   $("btnEngrave").disabled = !conn || j.active || !hasDesign;
   $("btnFrame").disabled = !conn || j.active || !hasDesign;
@@ -2144,7 +2297,10 @@ function wireEvents() {
   $("btnConn").addEventListener("click", async () => {
     try {
       if (grbl.connected) await grbl.disconnect();
-      else await grbl.connect($("chkAllPorts").checked);
+      else {
+        await grbl.connect($("chkAllPorts").checked);
+        await refreshSdList();
+      }
     } catch (err) {
       if (err && err.name !== "NotFoundError") {
         addLog("USB connect error: " + err.message, "error");
@@ -2305,6 +2461,7 @@ function wireEvents() {
     } catch (err) { notify(err.message); }
   });
 
+  $("btnSdList").addEventListener("click", refreshSdList);
   $("btnPause").addEventListener("click", () => grbl.pause());
   $("btnResume").addEventListener("click", () => grbl.resume());
 

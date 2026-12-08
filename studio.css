@@ -328,6 +328,20 @@ canvas#bedCanvas.cur-nesw { cursor: nesw-resize; }
 .place-bar .field label { font-size: 10px; }
 .place-bar input[type="number"] { padding: 4px 6px; font-size: 12px; }
 
+.sd-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow-y: auto; }
+.sd-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  font-size: 12px;
+}
+.sd-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sd-size { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+
 .layers-bar {
   display: flex;
   flex-wrap: wrap;

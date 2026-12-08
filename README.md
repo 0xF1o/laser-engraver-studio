@@ -12,6 +12,10 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
 - **Images** — PNG, JPG, BMP, WebP with threshold, invert and true Floyd–Steinberg dithering.
 - **Text** — multi-line, 6 self-hosted fonts, alignment, letter spacing, and frame styles (`None`, `Single Rounded Box`, `Double Frame`, `Western Stitched Plaque`).
 - **Raw G-code** — upload `.gcode` / `.nc`, bounds- and power-checked, firmware `$` writes blocked.
+- **Run from the SD card** — list the card and start a file with `[ESP220]`. The controller streams
+  it itself, so the studio only watches: live state, position and elapsed time, with **STOP**
+  (`!` + reset) aborting the job and turning the laser off — `mc_reset()` closes the open file.
+  There is no line count from the firmware, so there is no percentage or ETA for these.
 - **10 material presets** calibrated for the 1.6 W head, with editable feed, power, resolution, pass count and laser mode.
 - **M3 / M4 laser mode** — `M4` (default) scales power with feed, which is what you want for raster engraving; `M3` holds constant power, which is what you want for cuts and for firmware running with `$32=0`.
 - **Firmware preflight** — before a job starts it checks `$32` (M4 is rejected by the firmware unless laser mode is on), `$30` (the S-value scale the presets assume) and `$110`/`$111` (feed limits), and refuses or warns accordingly.
