@@ -190,10 +190,10 @@ header {
   margin: 0 auto;
 }
 @media (max-width: 1180px) {
-  .grid { grid-template-columns: 1fr 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 780px) {
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .col {
@@ -226,11 +226,8 @@ header {
 
 .mat-list {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
-  max-height: 360px;
-  overflow-y: auto;
-  padding-right: 3px;
 }
 .mat-item {
   display: flex;
@@ -295,7 +292,7 @@ header {
 
 .field-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
 }
 .field { display: flex; flex-direction: column; gap: 4px; }
@@ -354,10 +351,11 @@ canvas#bedCanvas.cur-nesw { cursor: nesw-resize; }
 
 .place-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr) auto auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto;
   gap: 6px;
   align-items: end;
 }
+.place-bar input[type="number"] { min-width: 0; }
 .place-bar .field label { font-size: 10px; }
 .place-bar input[type="number"] { padding: 4px 6px; font-size: 12px; }
 
