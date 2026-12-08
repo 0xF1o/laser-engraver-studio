@@ -103,22 +103,19 @@ window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
     <div id="sdFiles" class="file-list"><p class="muted-sm">Press List to read the card.</p></div>
     <p class="muted-sm">
       There is no serial command to write files &mdash; the firmware only accepts uploads over
-      HTTP. With the machine on WiFi, <code>/upload</code> is a plain multipart endpoint
-      (<code>GET</code> lists, <code>POST</code> writes):
+      HTTP. With the machine on WiFi, one request is enough:
     </p>
-    <pre class="cmd"><code># upload a file to the card root
-curl -F "file=@job.nc" http://192.168.4.1/upload
-
-# list what is on the card (same data as this panel)
-curl http://192.168.4.1/upload
-
-# delete a file
-curl "http://192.168.4.1/upload?action=delete&amp;filename=job.nc"</code></pre>
+    <pre class="cmd"><code>curl -F "file=@job.nc" http://192.168.4.1/upload</code></pre>
     <p class="muted-sm">
       The stored name comes from the multipart filename, so <code>@cfg.g</code> writes
       <code>/cfg.g</code>; re-uploading replaces it. If the machine has authentication enabled,
       log in at <code>/login</code> first and pass the session cookie with <code>-b</code>.
     </p>
+    <p class="muted-sm">
+      If you need more &mdash; listing, deleting, directories, tab completion &mdash; there is
+      <a href="https://github.com/0xF1o/laser-engraver-studio/blob/main/tools/laserfs.py"><code>tools/laserfs.py</code></a>:
+    </p>
+    <pre class="cmd"><code>./tools/laserfs.py 192.168.4.1   # interactive; ls, cd, put, rm, mkdir, rmdir</code></pre>
   </section>
 
   <section class="card">
