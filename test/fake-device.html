@@ -18,6 +18,13 @@ const SETTINGS = {EEPROM:[
 ]};
 const JSONLINES = JSON.stringify(SETTINGS, null, 1).split("\n");
 const written = []; window.__written = written;
+// remember values so $<name> can echo them back, and clamp ints like the firmware
+const store = {}; SETTINGS.EEPROM.forEach(x => { store[x.P] = x.V; });
+function clampLikeFirmware(name, v) {
+  const d = SETTINGS.EEPROM.find(x => x.P === name);
+  if (d && d.T === "I") { let n = parseInt(v, 10); if (isNaN(n)) return null; if (d.M !== undefined) n = Math.max(d.M, n); if (d.S !== undefined) n = Math.min(d.S, n); return String(n); }
+  return v;
+}
 let rx = []; const enc = new TextEncoder();
 window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
   open: async()=>{}, close: async()=>{},
@@ -26,7 +33,13 @@ window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
     const reply = a => { rx.push(...a.map(t=>enc.encode(t+"\r\n"))); };
     if (line==="[ESP400]") { const j = JSONLINES.slice(); j[j.length-1] = j[j.length-1] + "ok"; reply(j); }
     else if (line==="[ESP115]") reply(["ON","ok"]);
+    else if (/^\$[A-Za-z]/.test(line)) { const k = line.slice(1); reply([k + "=" + store[k], "ok"]); }
     else if (line==="$I") reply(["[PRODUCER:THMG LS WIFI V1.1]","[V1.0.6(8M.H35.20261006)]","[VER:1.1h.20261006:]","[OPT:VPH,63,512]","[MSG:Using machine:THMG L1 MINI V1.3]","[MSG:Mode=AP:SSDI=hanboost_41066:IP=192.168.4.1:MAC=E0-8C-FE-10-6A-A1]","ok"]);
+    else if (line.startsWith("[ESP401]")) {
+      const m = /P=([^ ]+) T=\w+ V=(.*)$/.exec(line);
+      if (!m) reply(["error:81"]);
+      else { const v = clampLikeFirmware(m[1], m[2]); if (v === null) reply(["error:80"]); else { store[m[1]] = v; reply(["ok"]); } }
+    }
     else reply(["ok"]);
   }, releaseLock(){} }) },
   readable:{ getReader:()=>({ read: async()=> rx.length ? {value:rx.shift(),done:false} : new Promise(r=>setTimeout(()=>r({value:undefined,done:false}),5)), cancel: async()=>{}, releaseLock(){} }) },

@@ -41,7 +41,7 @@ function load() {
   global.setInterval = (...a) => { const t = realSetInterval(...a); if (t.unref) t.unref(); return t; };
 
   const src = fs.readFileSync(path.join(__dirname, "..", "config.js"), "utf8");
-  const expose = "\n;globalThis.__config = { parseSettings, parseFirmware, firmwareSummary, esp401Command, enumOptions, isSecret, EYE_OPEN, EYE_CLOSED, GROUPS, LABELS };";
+  const expose = "\n;globalThis.__config = { parseSettings, parseFirmware, firmwareSummary, esp401Command, enumOptions, isSecret, checkSettingValue, RESERVED, EYE_OPEN, EYE_CLOSED, GROUPS, LABELS };";
   vm.runInThisContext(src + expose, { filename: "config.js" });
   return globalThis.__config;
 }

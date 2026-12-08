@@ -51,6 +51,34 @@ function isSecret(s) {
   return /password/i.test(s.P);
 }
 
+// GRBL's realtime bytes are pulled out of the stream before a line is ever
+// assembled (Serial.cpp, clientCheckTask), so they cannot be escaped - there is
+// no escape mechanism in this protocol. '!' is feed hold, '?' status, '~' cycle
+// start, 0x18 reset, and *every* byte >= 0x80 is realtime, so any non-ASCII
+// character is eaten too. '=' breaks the firmware's P=/T=/V= parameter splitter.
+const RESERVED = {
+  "!": "feed hold",
+  "?": "status report",
+  "~": "cycle start",
+  "=": "breaks the parameter parser",
+  "\u0018": "soft reset",
+};
+
+function checkSettingValue(s, value) {
+  const bad = [];
+  for (const ch of value) {
+    const why = RESERVED[ch] || (ch.charCodeAt(0) >= 0x80 ? "non-ASCII, treated as a realtime command" : null);
+    if (why && !bad.some((b) => b.ch === ch)) bad.push({ ch, why });
+  }
+  if (bad.length) {
+    const list = bad.map((b) => `"${b.ch}" (${b.why})`).join(", ");
+    return { ok: false, message: `${LABELS[s.P] || s.P}: cannot contain ${list} - the controller strips those bytes before the command reaches it, and there is no escape syntax.` };
+  }
+  if (s.T === "I" && !/^-?\d+$/.test(value)) return { ok: false, message: `${LABELS[s.P] || s.P} must be a whole number.` };
+  if (s.T === "S" && s.S !== undefined && value.length > s.S) return { ok: false, message: `${LABELS[s.P] || s.P} is limited to ${s.S} characters.` };
+  return { ok: true };
+}
+
 function $(id) {
   const el = document.getElementById(id);
   if (!el) throw new Error(`missing element #${id}`);
@@ -163,16 +191,18 @@ class EspSerial {
   }
 
   // Sends one line and collects everything up to the terminating ok/error.
-  command(line, timeoutMs = 6000) {
+  // `display` lets the caller log a redacted version (passwords).
+  command(line, timeoutMs = 6000, display = line) {
     if (!this.connected) return Promise.reject(new Error("Not connected"));
-    addLog(">> " + line, "info");
+    addLog(">> " + display, "info");
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         if (this.pending) {
           const p = this.pending;
           this.pending = null;
-          reject(new Error(`timeout waiting for a reply to "${line}"`));
-          void p;
+          const partial = p.lines.filter((l) => l !== "ok").join(" ").slice(0, 80);
+          reject(new Error(`no reply to "${line}" after ${Math.round(timeoutMs / 1000)}s`
+            + (partial ? ` (got: ${partial})` : " - the controller may be busy or in an alarm; try Read settings")));
         }
       }, timeoutMs);
       this.pending = { lines: [], resolve, reject, timer };
@@ -250,9 +280,28 @@ async function readSettings() {
 }
 
 async function writeSetting(s, value) {
-  await esp.command(esp401Command(s, value), 4000);
+  const shown = isSecret(s) ? "********" : value;
+  await esp.command(esp401Command(s, value), 4000, esp401Command(s, shown));
   s.V = String(value);
-  addLog(`${LABELS[s.P] || s.P} = ${s.T === "S" && /password/i.test(s.P) ? "********" : value}`, "ok");
+  // Read it back: a value that lost characters on the way (see checkSettingValue)
+  // would otherwise look like success.
+  const echo = await readSettingBack(s);
+  if (echo !== null && echo !== String(value)) {
+    addLog(`${LABELS[s.P] || s.P}: controller stored ${isSecret(s) ? "a different value" : `"${echo}"`} - not what was sent`, "warn");
+  } else {
+    addLog(`${LABELS[s.P] || s.P} = ${shown}`, "ok");
+  }
+}
+
+// $<name> echoes "<name>=<value>". Returns null if the firmware does not answer.
+async function readSettingBack(s) {
+  try {
+    const lines = await esp.command("$" + s.P, 3000);
+    const hit = lines.find((l) => l.startsWith(s.P + "="));
+    return hit ? hit.slice(s.P.length + 1) : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 // Enum settings carry an O array of single-key objects: [{NONE:0},{STA:1},...]
@@ -333,6 +382,8 @@ function fieldFor(s) {
   save.addEventListener("click", async () => {
     const value = input.value.trim();
     if (s.T === "S" && value === "" && /SSID/i.test(s.P)) return addLog("A network name cannot be empty", "warn");
+    const verdict = checkSettingValue(s, value);
+    if (!verdict.ok) return addLog(verdict.message, "error");
     try {
       await writeSetting(s, value);
       if (s.P === "Radio/Mode") await refreshRadio();

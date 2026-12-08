@@ -132,3 +132,46 @@ test("secrets: the eye glyphs are inline SVG, not text", () => {
   assert.match(c.EYE_CLOSED, /^<svg/);
   assert.notEqual(c.EYE_OPEN, c.EYE_CLOSED);
 });
+
+// The controller strips realtime bytes from the stream before a line is built,
+// so these cannot be escaped - the tool must refuse them instead.
+test("checkSettingValue: rejects the GRBL realtime bytes", () => {
+  const pw = { P: "Sta/Password", T: "S", S: 64 };
+  for (const ch of ["!", "?", "~", "="]) {
+    const v = c.checkSettingValue(pw, `pass${ch}word`);
+    assert.equal(v.ok, false, `"${ch}" must be rejected`);
+    assert.match(v.message, /no escape syntax/);
+  }
+});
+
+test("checkSettingValue: rejects non-ASCII, which is realtime by value", () => {
+  const v = c.checkSettingValue({ P: "Sta/Password", T: "S", S: 64 }, "Müller123");
+  assert.equal(v.ok, false);
+  assert.match(v.message, /non-ASCII/);
+});
+
+test("checkSettingValue: names the offending character and what it does", () => {
+  const v = c.checkSettingValue({ P: "Sta/Password", T: "S", S: 64 }, "a!b");
+  assert.match(v.message, /"!" \(feed hold\)/);
+});
+
+test("checkSettingValue: accepts ordinary passwords", () => {
+  const pw = { P: "Sta/Password", T: "S", S: 64 };
+  for (const good of ["12345678", "correct horse", "a-b_c.d+e@f", "s3cret#1"]) {
+    assert.equal(c.checkSettingValue(pw, good).ok, true, good);
+  }
+});
+
+test("checkSettingValue: enforces integer and length limits", () => {
+  assert.equal(c.checkSettingValue({ P: "Http/Port", T: "I" }, "80").ok, true);
+  assert.equal(c.checkSettingValue({ P: "Http/Port", T: "I" }, "8O").ok, false);
+  assert.equal(c.checkSettingValue({ P: "AP/SSID", T: "S", S: 32 }, "x".repeat(33)).ok, false);
+});
+
+test("secrets: the password never reaches the log in clear", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "config.js"), "utf8");
+  // esp.command takes a separate display string, and writeSetting passes the masked one
+  assert.match(src, /command\(line, timeoutMs = 6000, display = line\)/);
+  assert.match(src, /esp\.command\(esp401Command\(s, value\), 4000, esp401Command\(s, shown\)\)/);
+  assert.match(src, /const shown = isSecret\(s\) \? "\*{8}" : value;/);
+});
