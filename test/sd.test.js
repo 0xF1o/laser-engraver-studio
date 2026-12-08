@@ -235,7 +235,7 @@ test("importSdFile: reads the file and adds it as a gcode layer", async () => {
     write(chunk) {
       const line = new TextDecoder().decode(chunk).trim();
       written.push(line);
-      const reply = line.startsWith("[ESP221]") ? NC : ["ok"];
+      const reply = line.startsWith("[ESP221]") ? NC : line === "?" ? ["<Idle|WPos:0,0,0|FS:0,0>"] : ["ok"];
       setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
       return Promise.resolve();
     },
@@ -249,9 +249,11 @@ test("importSdFile: reads the file and adds it as a gcode layer", async () => {
   assert.equal(layer.kind, "gcode");
   assert.equal(layer.title, "job.nc");
   assert.equal(layer.source.moves, 5);
-  // the toolpath's 8x5 mm extent is scaled up to fit the bed
-  assert.ok(layer.width_mm > 0 && layer.height_mm > 0);
-  assert.ok(Math.abs(layer.width_mm / layer.height_mm - 8 / 5) < 0.01, "aspect preserved");
+  // 1:1, at the file's own coordinates: NC runs X[2..10] Y[3..8]
+  assert.equal(layer.offset_x, 2);
+  assert.equal(layer.offset_y, 3);
+  assert.equal(layer.width_mm, 8);
+  assert.equal(layer.height_mm, 5);
 });
 
 test("importSdFile: leaves the design empty when there are no moves", async () => {
@@ -262,7 +264,7 @@ test("importSdFile: leaves the design empty when there are no moves", async () =
   grbl.writer = {
     write(chunk) {
       const line = new TextDecoder().decode(chunk).trim();
-      const reply = line.startsWith("[ESP221]") ? ["G21", "G90", "M5", "ok"] : ["ok"];
+      const reply = line.startsWith("[ESP221]") ? ["G21", "G90", "M5", "ok"] : line === "?" ? ["<Idle|WPos:0,0,0|FS:0,0>"] : ["ok"];
       setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
       return Promise.resolve();
     },
@@ -278,4 +280,49 @@ test("fmtHms: always hh:mm:ss", () => {
   assert.equal(s.fmtHms(65), "00:01:05");
   assert.equal(s.fmtHms(3661), "01:01:01");
   assert.equal(s.fmtHms(36000), "10:00:00");
+});
+
+test("importSdFile: an oversized file is scaled to fit, not moved", async () => {
+  resetState();
+  appState.layers = [];
+  // a 100 x 40 mm path on a 55 mm bed
+  const big = ["G0 X0 Y0", "G1 X100 Y0", "G1 X100 Y40", "G1 X0 Y40", "ok"];
+  grbl.connected = true;
+  grbl.state = "Idle";
+  grbl.writer = {
+    write(chunk) {
+      const line = new TextDecoder().decode(chunk).trim();
+      const reply = line.startsWith("[ESP221]") ? big : line === "?" ? ["<Idle|WPos:0,0,0|FS:0,0>"] : ["ok"];
+      setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
+      return Promise.resolve();
+    },
+  };
+  global.confirm = () => true;
+  await s.importSdFile("/big.nc", 100);
+  const layer = appState.layers[0];
+  assert.ok(layer.width_mm <= s.MAX_LAYER_MM + 0.01, `width ${layer.width_mm}`);
+  // aspect kept: 100:40 stays 2.5:1
+  assert.ok(Math.abs(layer.width_mm / layer.height_mm - 2.5) < 0.02, "aspect preserved");
+});
+
+test("importSdFile: a file placed off the bed is moved on, and says so", async () => {
+  resetState();
+  appState.layers = [];
+  // starts at X=-5, which is outside the usable area
+  const off = ["G0 X-5 Y10", "G1 X10 Y10", "G1 X10 Y20", "ok"];
+  grbl.connected = true;
+  grbl.state = "Idle";
+  grbl.writer = {
+    write(chunk) {
+      const line = new TextDecoder().decode(chunk).trim();
+      const reply = line.startsWith("[ESP221]") ? off : line === "?" ? ["<Idle|WPos:0,0,0|FS:0,0>"] : ["ok"];
+      setTimeout(() => reply.forEach((r) => grbl._handleLine(r)), 0);
+      return Promise.resolve();
+    },
+  };
+  global.confirm = () => true;
+  await s.importSdFile("/off.nc", 100);
+  const layer = appState.layers[0];
+  assert.ok(layer.offset_x >= 1, `offset_x ${layer.offset_x}`);
+  assert.ok(appState.logs.some((l) => /outside the usable bed/.test(l.msg)), "should warn");
 });

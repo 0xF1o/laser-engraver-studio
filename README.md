@@ -17,8 +17,10 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
   (`!` + reset) aborting the job and turning the laser off — `mc_reset()` closes the open file.
   There is no line count from the firmware, so there is no percentage or ETA for these.
 - **Import SD files as layers** — `Add` reads a file back over serial (`[ESP221]`, laser off) and
-  adds its toolpath as a normal `[NC]` layer, scaled to fit and centred. From there it can be
-  moved, resized, combined with images and text, and re-engraved like any other layer. Cost is
+  adds its toolpath as a normal `[NC]` layer **at the file's own coordinates**, so the drawing
+  lands where it was placed when the file was written. It is scaled down only if it cannot fit
+  the bed, and moved only if it starts outside the usable area — both with a warning. From there
+  it can be dragged, resized, combined with images and text, and re-engraved like any other layer. Cost is
   the transfer: ~188 KB takes about 17 s at 115200, so imports are capped at 512 KB and the
   dialog states the estimate.
 - **Always-visible estimate** — the start button carries the whole-drawing time as `hh:mm:ss`,

@@ -1793,15 +1793,25 @@ async function importSdFile(name, size) {
   const path = parseToolpath(lines);
   if (!path) return notify("No G0/G1 moves found in that file", "warn");
 
-  const spanX = Math.max(1, path.bounds.maxX - path.bounds.minX);
-  const spanY = Math.max(1, path.bounds.maxY - path.bounds.minY);
-  const scale = Math.min(MAX_LAYER_MM / spanX, MAX_LAYER_MM / spanY);
+  // Keep the file's own coordinates, so the drawing lands where it was placed
+  // when the file was written. Scale down only if it cannot fit the bed.
+  const spanX = Math.max(0.1, path.bounds.maxX - path.bounds.minX);
+  const spanY = Math.max(0.1, path.bounds.maxY - path.bounds.minY);
+  const scale = Math.min(1, MAX_LAYER_MM / spanX, MAX_LAYER_MM / spanY);
+  if (scale < 1) {
+    addLog(`${name.replace(/^\//, "")} is ${spanX.toFixed(1)}\u00d7${spanY.toFixed(1)} mm, larger than the bed `
+      + `\u2014 scaled to ${Math.round(scale * 100)}%`, "warn");
+  }
   const box = clampBox({
-    offset_x: (BED_MM - spanX * scale) / 2,
-    offset_y: (BED_MM - spanY * scale) / 2,
+    offset_x: path.bounds.minX,
+    offset_y: path.bounds.minY,
     width_mm: spanX * scale,
     height_mm: spanY * scale,
   });
+  if (Math.abs(box.offset_x - path.bounds.minX) > 0.01 || Math.abs(box.offset_y - path.bounds.minY) > 0.01) {
+    addLog(`File starts at (${path.bounds.minX.toFixed(1)}, ${path.bounds.minY.toFixed(1)}), outside the usable bed `
+      + `\u2014 moved to (${box.offset_x}, ${box.offset_y})`, "warn");
+  }
 
   if (appState.mode === "gcode") {
     appState.layers = [];
