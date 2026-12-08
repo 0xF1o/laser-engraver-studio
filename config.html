@@ -115,8 +115,22 @@
     <div class="muted-sm" id="sdSummary"></div>
     <div id="sdFiles" class="file-list"><p class="muted-sm">Press List to read the card.</p></div>
     <p class="muted-sm">
-      The card is where uploaded G-code lives. Upload over WiFi to <code>/upload</code>;
-      there is no serial command to write files.
+      There is no serial command to write files &mdash; the firmware only accepts uploads over
+      HTTP. With the machine on WiFi, <code>/upload</code> is a plain multipart endpoint
+      (<code>GET</code> lists, <code>POST</code> writes):
+    </p>
+    <pre class="cmd"><code># upload a file to the card root
+curl -F "file=@job.nc" http://192.168.4.1/upload
+
+# list what is on the card (same data as this panel)
+curl http://192.168.4.1/upload
+
+# delete a file
+curl "http://192.168.4.1/upload?action=delete&amp;filename=job.nc"</code></pre>
+    <p class="muted-sm">
+      The stored name comes from the multipart filename, so <code>@cfg.g</code> writes
+      <code>/cfg.g</code>; re-uploading replaces it. If the machine has authentication enabled,
+      log in at <code>/login</code> first and pass the session cookie with <code>-b</code>.
     </p>
   </section>
 

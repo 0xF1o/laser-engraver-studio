@@ -231,6 +231,20 @@ input.invalid, .secret input.invalid {
 .btn-danger { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
 .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.16); border-color: var(--red); }
 
+pre.cmd {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: #0a0d12;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+pre.cmd code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
 .file-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
 .file-row {
   display: flex;
