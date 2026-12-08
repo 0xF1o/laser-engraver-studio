@@ -88,6 +88,42 @@ LF-only, and M4 is only used when `$32=1`.
 node --test test/*.test.js
 ```
 
+## SD card file manager
+
+`tools/laserfs.py` is a small interactive/scriptable file manager for the card.
+The card can only be written over HTTP (no serial command exists), so this talks
+to the controller's `/upload` endpoint. Standard library only, no dependencies.
+
+```sh
+./tools/laserfs.py                  # interactive, defaults to 192.168.4.1:80
+./tools/laserfs.py 10.0.0.5:8080    # host[:port], also accepts http://...
+```
+
+```
+/:> ls
+      47.93 KB  DLC32001.nc
+       <DIR>    jobs
+
+/:> cd jobs
+/jobs/> put ~/badge.nc
+uploaded /jobs/badge.nc (18409 bytes)
+```
+
+Commands: `ls [path]`, `cd <path>`, `pwd`, `put <file> [name]`, `rm <name>`,
+`mkdir <name>`, `rmdir <name>`, `help`, `quit`. Commands are read from stdin, so
+it pipes:
+
+```sh
+printf 'ls\nput job.nc\nls\n' | ./tools/laserfs.py
+echo 'rm old.nc' | ./tools/laserfs.py 127.0.0.1:9790
+```
+
+A scripted run exits non-zero if any command failed, which makes it usable in
+CI or a Makefile. There is **no download** — the firmware has no route that
+returns file contents; use `[ESP221]<path>` over serial for that.
+
+Tests: `python3 test/laserfs.test.py` (stub server, no hardware needed).
+
 ## Files
 
 ```text
@@ -100,7 +136,9 @@ node --test test/*.test.js
 ├── config.html         # Firmware config tool (WiFi, AP, station, services)
 ├── config.js
 ├── config.css
-├── test/               # node --test suite, DOM stub harness, fake device page
+├── tools/laserfs.py    # SD card file manager (interactive + pipeable)
+├── test/               # node --test suite, DOM stub harness, fake device page,
+│                       # and test/laserfs.test.py for the file manager
 └── VENDORED.md         # Upstream source and local changes
 ```
 
