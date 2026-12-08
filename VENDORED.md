@@ -1,28 +1,27 @@
-# Vendored: static Web Serial studio
+# Upstream and local changes
 
-This repository is a verbatim copy of the hosted, 100% client-side edition of
-Laser Engraver Studio, with a handful of bug fixes. Treat it as vendored
-third-party code.
+Laser Engraver Studio started as a copy of the hosted, 100% client-side edition
+published by Nic Burkinshaw, and has since been modified. It is a fork, not a
+verbatim vendoring: `index.html`, `studio.js` and `studio.css` all differ from
+upstream now.
 
-- **Source:** https://nicthegeek.com/laser-studio/ (files `index.html`, `studio.js`, `studio.css`, `fonts/*`, `favicon.svg`)
+- **Upstream:** https://nicthegeek.com/laser-studio/
 - **Author:** Nic Burkinshaw (https://github.com/nicbkw)
-- **Vendored on:** 2026-12-08
+- **Copied on:** 2026-12-08, at commit `b5bd71f` in this repository
 - **License:** MIT — see `LICENSE` (Copyright (c) 2026 Nic Burkinshaw; modifications Copyright (c) 2026 0xF1o)
 - **Fonts:** Space Grotesk, JetBrains Mono, Bevan, Alfa Slab One — SIL Open Font License 1.1
 
 The upstream source repository for this edition is private, so there is no
-commit to diff against. The initial import is commit `b5bd71f` in this
-repository — everything since is in the history.
+commit to diff against. Re-syncing means downloading the hosted files and
+comparing them by hand; the table below says what to expect.
 
-## Local modifications
+## Changes since the copy
 
-Upstream is kept byte-identical until a change is genuinely needed. Every
-divergence is recorded here.
+Everything after `b5bd71f` is in the git history. In summary:
 
-| File | Change | Why |
-| --- | --- | --- |
-| `index.html` | `integrity` / `crossorigin` attributes removed from the CSS and JS tags | SRI hashes block any local edit; the app is served from our own origin |
-| `index.html` | `../projects/laser-engraver-studio/` links point at absolute upstream URLs | the original targets a sibling site that does not exist here |
-| `studio.js` | bug fixes: finite-`minY` guard in `analyzeGcode`, `streamActive` cleared after the final `M5`, `matCount` derived from `MATERIALS`, NaN guard in `clampBox` | see commit messages |
-| `studio.css` | added `.safety-box.low` | low-caution presets had no styling |
-| `README.md` | rewritten for the static-only repository | the Python server edition was removed |
+| Area | Change |
+| --- | --- |
+| `index.html` | SRI `integrity`/`crossorigin` attributes dropped (they block local edits); upstream-only links repointed; header branding block removed; icon buttons for horizontal/vertical/both centring and fill-bed; threshold slider beside its number box; brightness, contrast, gamma and blur sliders with a Reset button; title and footer rewritten |
+| `studio.js` | bug fixes (finite-`minY` guard in `analyzeGcode`, `streamActive` cleared after the final `M5`, `matCount` derived from `MATERIALS`, NaN guard in `clampBox`, `setThreshold` clamping); new `placeLayer` helpers, fill-bed, and the image adjustments `blurGray`/`adjustGray` pipeline |
+| `studio.css` | `minmax(0, 1fr)` grids so long preset names no longer force scrollbars; preset list no longer height-capped; two-column Machine & Jog card; `.safety-box.low`; rules for the new controls |
+| Repository | Python server edition, CLI tools and the original site folder removed — this repo is only the static site |
