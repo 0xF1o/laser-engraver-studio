@@ -19,6 +19,23 @@ Web Serial does not exist in Firefox or Safari — there you can still design an
 - **GRBL 1.1h safety** — character-counting streamer (120-byte window, LF-only framing for the THMG ESP32 firmware), `Door`/`Alarm` interlocks before firing, Frame Preview at `S15`, power calibration swatch, pause `!` / resume `~`, resume from `Y` mm, jog pad, live console, and an always-visible **STOP / LASER OFF** (`!` + reset + `M5`).
 - **Keepalive** — USB `?` heartbeat plus the Screen Wake Lock API so a long job survives an idle laptop.
 
+## Firmware config tool
+
+`config.html` is a second, separate page for the controller's own settings — WiFi,
+access point, station mode and the HTTP/Telnet services. Connect over USB and it
+reads `[ESP400]`, renders the settings the firmware actually reports, and writes
+them back with `[ESP401]P=<name> T=<type> V=<value>`. Values are stored in the
+ESP32's NVS, so they survive a power cycle; **Restart controller** (`[ESP444]RESTART`)
+applies them.
+
+It also exposes the radio switch directly: `[ESP115]` queries the state and
+`[ESP115]ON` / `[ESP115]OFF` toggles it at runtime. Note the value goes *after*
+the closing bracket — `[ESP115=OFF]` is rejected with `error:3`, because the `=`
+form belongs to `$settings`.
+
+`test/fake-device.html` is a stand-in controller that answers the same commands
+with canned JSON, so the page can be exercised without hardware.
+
 ## Deploy
 
 The repository root is the site. On Netlify or Cloudflare Pages: no build command, publish directory `/` (the default).
@@ -56,7 +73,10 @@ node --test test/*.test.js
 ├── fonts/              # Space Grotesk, JetBrains Mono, Bevan, Alfa Slab One (OFL 1.1)
 ├── favicon.svg
 ├── _headers            # CSP + Permissions-Policy for Netlify / Cloudflare Pages
-├── test/               # node --test suite + DOM stub harness
+├── config.html         # Firmware config tool (WiFi, AP, station, services)
+├── config.js
+├── config.css
+├── test/               # node --test suite, DOM stub harness, fake device page
 └── VENDORED.md         # Upstream source and local changes
 ```
 

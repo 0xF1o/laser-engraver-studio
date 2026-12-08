@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laser Engraver Studio &mdash; Firmware Config</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="config.css">
+</head>
+<body>
+
+<header>
+  <div class="status-strip">
+    <div class="pill" title="USB Serial Connection">
+      <span id="connDot" class="dot err"></span>
+      <span id="connText">USB Disconnected</span>
+    </div>
+    <div class="pill" title="Radio State">
+      <span id="radioDot" class="dot"></span>
+      <span id="radioText">Radio unknown</span>
+    </div>
+    <label class="check-label">
+      <input type="checkbox" id="chkAllPorts"> All ports
+    </label>
+    <button id="btnConn" class="btn btn-primary" type="button">Connect USB</button>
+  </div>
+</header>
+
+<div id="compatBanner" class="banner hidden">
+  Your browser does not support the <strong>Web Serial API</strong>. Open this page in
+  Chrome, Edge, Brave or ChromeOS over HTTPS to configure the engraver.
+</div>
+
+<main>
+  <section class="card">
+    <h2>
+      <span>Connection</span>
+      <span class="muted-sm" id="fwInfo"></span>
+    </h2>
+    <div class="row">
+      <button id="btnRead" class="btn" type="button" disabled>Read settings</button>
+      <button id="btnRadioOn" class="btn" type="button" disabled>Radio on</button>
+      <button id="btnRadioOff" class="btn" type="button" disabled>Radio off</button>
+      <button id="btnRestart" class="btn btn-amber" type="button" disabled>Restart controller</button>
+    </div>
+    <p class="muted-sm">
+      Everything here is the controller's own <code>[ESP400]</code> / <code>[ESP401]</code> settings API.
+      Changes are written to the ESP32's NVS and survive a power cycle; a restart applies them.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2><span>WiFi &amp; Services</span></h2>
+    <div id="settingsForm" class="settings">
+      <p class="muted-sm">Connect and press <strong>Read settings</strong>.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span>Console</span></h2>
+    <div id="consoleBox" class="console"></div>
+    <div class="row">
+      <input type="text" id="rawCmd" class="flex-1" placeholder="Send a raw command, e.g. [ESP110] or $Radio/Mode">
+      <button id="btnSendRaw" class="btn" type="button" disabled>Send</button>
+    </div>
+  </section>
+</main>
+
+<footer class="studio-footer">
+  <span>100% client-side &middot; Strict CSP (<code>connect-src 'none'</code>) &middot; MIT License (AS-IS) &middot;
+    <a href="https://github.com/0xF1o/laser-engraver-studio">github.com/0xF1o/laser-engraver-studio</a></span>
+  <a href="index.html">&larr; Back to the studio</a>
+</footer>
+
+<script src="config.js" defer></script>
+</body>
+</html>

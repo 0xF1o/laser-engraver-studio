@@ -1,0 +1,403 @@
+"use strict";
+
+/* ============================================================================
+ * Firmware config for the Hanboost T1 Pro (Grbl_Esp32 / MKS-DLC32).
+ *
+ * Talks the controller's own WebUI settings API over Web Serial:
+ *   [ESP400]                         -> JSON list of every WEBSET setting
+ *   [ESP401]P=<name> T=<type> V=<v>  -> write one setting
+ *   [ESP115] / [ESP115]ON|OFF        -> radio state (value goes after the ']')
+ *   [ESP444]RESTART                  -> reboot, applies stored settings
+ *
+ * The '=' form is for $settings only; [ESPxxx=OFF] is rejected with error:3.
+ * ========================================================================== */
+
+const BAUDRATE = 115200;
+
+// Settings worth exposing, in display order. Everything else is left alone.
+const GROUPS = [
+  { title: "Radio", keys: ["Radio/Mode"] },
+  { title: "Access point", keys: ["AP/SSID", "AP/Password", "AP/IP", "AP/Channel"] },
+  { title: "Station (join your own network)", keys: ["Sta/SSID", "Sta/Password", "Sta/IPMode", "Sta/IP", "Sta/Gateway", "Sta/Netmask"] },
+  { title: "Services", keys: ["Http/Enable", "Http/Port", "Telnet/Enable", "Telnet/Port", "System/Hostname"] },
+];
+
+const LABELS = {
+  "Radio/Mode": "Radio mode",
+  "AP/SSID": "AP SSID",
+  "AP/Password": "AP password",
+  "AP/IP": "AP static IP",
+  "AP/Channel": "AP channel",
+  "Sta/SSID": "Network name",
+  "Sta/Password": "Network password",
+  "Sta/IPMode": "IP mode",
+  "Sta/IP": "Static IP",
+  "Sta/Gateway": "Gateway",
+  "Sta/Netmask": "Netmask",
+  "Http/Enable": "Web UI",
+  "Http/Port": "HTTP port",
+  "Telnet/Enable": "Telnet",
+  "Telnet/Port": "Telnet port",
+  "System/Hostname": "Hostname",
+};
+
+function $(id) {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing element #${id}`);
+  return el;
+}
+
+// ---------- Console ----------
+
+const logs = [];
+
+function addLog(msg, level = "info") {
+  logs.push({ ts: new Date().toTimeString().slice(0, 8), level, msg: String(msg) });
+  if (logs.length > 200) logs.shift();
+  const box = $("consoleBox");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  box.textContent = "";
+  for (const e of logs.slice(-100)) {
+    const line = document.createElement("div");
+    line.className = "log-" + e.level;
+    line.textContent = `[${e.ts}] ${e.msg}`;
+    box.appendChild(line);
+  }
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ---------- Web Serial ----------
+
+class EspSerial {
+  constructor() {
+    this.port = null;
+    this.reader = null;
+    this.writer = null;
+    this.connected = false;
+    this.pending = null;
+    this.decoder = new TextDecoder("latin1");
+    this.encoder = new TextEncoder();
+  }
+
+  async connect(allPorts) {
+    if (!("serial" in navigator)) throw new Error("Web Serial API is not supported in this browser.");
+    const opts = allPorts ? {} : { filters: [{ usbVendorId: 0x1a86 }] };
+    const port = await navigator.serial.requestPort(opts);
+    await port.open({ baudRate: BAUDRATE, dataBits: 8, stopBits: 1, parity: "none" });
+    this.port = port;
+    this.writer = port.writable.getWriter();
+    this.reader = port.readable.getReader();
+    this.connected = true;
+    this._readLoop();
+    addLog(`Connected @ ${BAUDRATE} baud`, "ok");
+  }
+
+  async disconnect() {
+    this.connected = false;
+    try { if (this.reader) await this.reader.cancel(); } catch (_) {}
+    try { if (this.reader) this.reader.releaseLock(); } catch (_) {}
+    try { if (this.writer) this.writer.releaseLock(); } catch (_) {}
+    try { if (this.port) await this.port.close(); } catch (_) {}
+    this.reader = this.writer = this.port = null;
+    this.pending = null;
+    addLog("Disconnected", "warn");
+  }
+
+  async _readLoop() {
+    let buffer = "";
+    try {
+      while (this.connected && this.reader) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        if (!value) continue;
+        buffer += this.decoder.decode(value, { stream: true });
+        const parts = buffer.split(/\r\n|\n|\r/);
+        buffer = parts.pop() || "";
+        for (const raw of parts) {
+          const line = raw.trim();
+          if (line) this._onLine(line);
+        }
+      }
+    } catch (err) {
+      if (this.connected) {
+        addLog("Read ended: " + err.message, "error");
+        this.connected = false;
+        this.pending = null;
+        updateUI();
+      }
+    }
+  }
+
+  _onLine(line) {
+    const isEnd = line === "ok" || line.startsWith("error:") || line.startsWith("ALARM") || line.startsWith("alarm");
+    if (this.pending) {
+      this.pending.lines.push(line);
+      if (isEnd) {
+        const p = this.pending;
+        this.pending = null;
+        clearTimeout(p.timer);
+        p.resolve(p.lines);
+      }
+      return;
+    }
+    const level = line.startsWith("error:") ? "error" : "info";
+    addLog("<< " + line, level);
+  }
+
+  // Sends one line and collects everything up to the terminating ok/error.
+  command(line, timeoutMs = 6000) {
+    if (!this.connected) return Promise.reject(new Error("Not connected"));
+    addLog(">> " + line, "info");
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (this.pending) {
+          const p = this.pending;
+          this.pending = null;
+          reject(new Error(`timeout waiting for a reply to "${line}"`));
+          void p;
+        }
+      }, timeoutMs);
+      this.pending = { lines: [], resolve, reject, timer };
+      this.writer.write(this.encoder.encode(line + "\n")).catch((err) => {
+        clearTimeout(timer);
+        this.pending = null;
+        reject(err);
+      });
+    }).then((lines) => {
+      const err = lines.find((l) => l.startsWith("error:"));
+      if (err) throw new Error(`${line} -> ${err}`);
+      return lines;
+    });
+  }
+}
+
+const esp = new EspSerial();
+let settings = [];
+
+// ---------- Settings API ----------
+
+// Pure: [ESP400] replies with pretty-printed JSON lines, then "ok".
+function parseSettings(lines) {
+  const body = lines.filter((l) => l !== "ok" && !l.startsWith("error:")).join("");
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch (_) {
+    throw new Error("Could not parse the settings reply. Is this a Grbl_Esp32 controller?");
+  }
+  if (!parsed || !Array.isArray(parsed.EEPROM)) throw new Error("The reply has no EEPROM list.");
+  return parsed.EEPROM;
+}
+
+// Pure: [ESP401]P=<name> T=<type> V=<value>
+function esp401Command(s, value) {
+  return `[ESP401]P=${s.P} T=${s.T} V=${value}`;
+}
+
+async function readSettings() {
+  settings = parseSettings(await esp.command("[ESP400]", 8000));
+  addLog(`Read ${settings.length} settings`, "ok");
+  return settings;
+}
+
+async function writeSetting(s, value) {
+  await esp.command(esp401Command(s, value), 4000);
+  s.V = String(value);
+  addLog(`${LABELS[s.P] || s.P} = ${s.T === "S" && /password/i.test(s.P) ? "********" : value}`, "ok");
+}
+
+// Enum settings carry an O array of single-key objects: [{NONE:0},{STA:1},...]
+function enumOptions(s) {
+  if (!Array.isArray(s.O)) return null;
+  return s.O.map((entry) => {
+    const [name, value] = Object.entries(entry)[0];
+    return { name, value: String(value) };
+  });
+}
+
+// ---------- Rendering ----------
+
+function fieldFor(s) {
+  const wrap = document.createElement("div");
+  wrap.className = "field";
+
+  const label = document.createElement("label");
+  label.textContent = LABELS[s.P] || s.P;
+  label.title = s.P;
+  wrap.appendChild(label);
+
+  const opts = enumOptions(s);
+  let input;
+  if (opts) {
+    input = document.createElement("select");
+    for (const o of opts) {
+      const opt = document.createElement("option");
+      opt.value = o.value;
+      opt.textContent = o.name;
+      input.appendChild(opt);
+    }
+    input.value = String(s.V);
+  } else {
+    input = document.createElement("input");
+    const secret = /password/i.test(s.P);
+    input.type = secret ? "password" : s.T === "I" ? "number" : "text";
+    if (s.T === "I") {
+      if (s.M !== undefined) input.min = String(s.M);
+      if (s.S !== undefined) input.max = String(s.S);
+    }
+    input.value = s.V === undefined ? "" : String(s.V);
+    input.autocomplete = "off";
+    input.spellcheck = false;
+  }
+  wrap.appendChild(input);
+
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "btn";
+  save.textContent = "Set";
+  save.addEventListener("click", async () => {
+    const value = input.value.trim();
+    if (s.T === "S" && value === "" && /SSID/i.test(s.P)) return addLog("A network name cannot be empty", "warn");
+    try {
+      await writeSetting(s, value);
+      if (s.P === "Radio/Mode") await refreshRadio();
+    } catch (err) {
+      addLog(err.message, "error");
+    }
+  });
+  wrap.appendChild(save);
+
+  // The firmware's help string usually repeats the name; only show it when it adds something.
+  if (s.H && s.H.trim().toLowerCase() !== label.textContent.trim().toLowerCase()) {
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = s.H;
+    wrap.appendChild(hint);
+  }
+  return wrap;
+}
+
+function renderForm() {
+  const host = $("settingsForm");
+  host.textContent = "";
+  if (!settings.length) {
+    const p = document.createElement("p");
+    p.className = "muted-sm";
+    p.textContent = "Connect and press Read settings.";
+    host.appendChild(p);
+    return;
+  }
+  const byName = new Map(settings.map((s) => [s.P, s]));
+  for (const group of GROUPS) {
+    const present = group.keys.map((k) => byName.get(k)).filter(Boolean);
+    if (!present.length) continue;
+    const section = document.createElement("div");
+    section.className = "group";
+    const h = document.createElement("h3");
+    h.textContent = group.title;
+    section.appendChild(h);
+    for (const s of present) section.appendChild(fieldFor(s));
+    host.appendChild(section);
+  }
+  if (!host.children.length) {
+    const p = document.createElement("p");
+    p.className = "muted-sm";
+    p.textContent = "This controller does not expose any WiFi settings.";
+    host.appendChild(p);
+  }
+}
+
+// ---------- Radio state ----------
+
+async function refreshRadio() {
+  try {
+    const lines = await esp.command("[ESP115]", 3000);
+    const value = lines.find((l) => l === "ON" || l === "OFF") || "unknown";
+    const on = value === "ON";
+    $("radioText").textContent = on ? "Radio on" : value === "OFF" ? "Radio off" : "Radio unknown";
+    $("radioDot").className = "dot " + (on ? "ok" : value === "OFF" ? "warn" : "");
+  } catch (err) {
+    $("radioText").textContent = "Radio unknown";
+    $("radioDot").className = "dot err";
+    addLog(err.message, "warn");
+  }
+}
+
+// ---------- UI ----------
+
+function updateUI() {
+  const conn = esp.connected;
+  $("connDot").className = "dot " + (conn ? "ok" : "err");
+  $("connText").textContent = conn ? "USB Connected" : "USB Disconnected";
+  $("btnConn").textContent = conn ? "Disconnect" : "Connect USB";
+  for (const id of ["btnRead", "btnRadioOn", "btnRadioOff", "btnRestart", "btnSendRaw"]) $(id).disabled = !conn;
+}
+
+function wire() {
+  if (!("serial" in navigator)) {
+    $("compatBanner").classList.remove("hidden");
+    $("btnConn").disabled = true;
+  } else {
+    navigator.serial.addEventListener("disconnect", () => { esp.disconnect().then(updateUI); });
+  }
+
+  $("btnConn").addEventListener("click", async () => {
+    try {
+      if (esp.connected) await esp.disconnect();
+      else {
+        await esp.connect($("chkAllPorts").checked);
+        const lines = await esp.command("$I", 3000);
+        $("fwInfo").textContent = lines.filter((l) => l !== "ok").join(" ");
+        await refreshRadio();
+        await readSettings().then(renderForm).catch((err) => addLog(err.message, "error"));
+      }
+    } catch (err) {
+      if (err && err.name !== "NotFoundError") addLog("Connect failed: " + err.message, "error");
+    }
+    updateUI();
+  });
+
+  $("btnRead").addEventListener("click", async () => {
+    try {
+      await readSettings();
+      renderForm();
+    } catch (err) { addLog(err.message, "error"); }
+  });
+
+  const radio = async (cmd, label) => {
+    try {
+      await esp.command(cmd, 4000);
+      addLog(label, "ok");
+      await refreshRadio();
+    } catch (err) { addLog(err.message, "error"); }
+  };
+  $("btnRadioOn").addEventListener("click", () => radio("[ESP115]ON", "Radio switched on"));
+  $("btnRadioOff").addEventListener("click", () => radio("[ESP115]OFF", "Radio switched off"));
+
+  $("btnRestart").addEventListener("click", async () => {
+    if (!confirm("Restart the controller? The USB connection will drop.")) return;
+    try {
+      await esp.command("[ESP444]RESTART", 3000);
+      addLog("Restart requested", "ok");
+    } catch (err) {
+      addLog("Restart sent (connection dropped, which is expected): " + err.message, "warn");
+    }
+  });
+
+  const sendRaw = async () => {
+    const cmd = $("rawCmd").value.trim();
+    if (!cmd) return;
+    $("rawCmd").value = "";
+    try {
+      const lines = await esp.command(cmd, 6000);
+      for (const l of lines) if (l !== "ok") addLog("<< " + l, l.startsWith("error:") ? "error" : "info");
+    } catch (err) { addLog(err.message, "error"); }
+  };
+  $("btnSendRaw").addEventListener("click", sendRaw);
+  $("rawCmd").addEventListener("keydown", (ev) => { if (ev.key === "Enter") sendRaw(); });
+
+  updateUI();
+  addLog("Config tool ready. Click 'Connect USB' to pair your engraver.", "info");
+}
+
+document.addEventListener("DOMContentLoaded", wire);

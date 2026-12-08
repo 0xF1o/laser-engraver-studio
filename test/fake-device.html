@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../config.css">
+<script>
+const SETTINGS = {EEPROM:[
+ {F:"network",P:"Radio/Mode",H:"Radio mode",T:"B",V:"2",O:[{NONE:0},{STA:1},{AP:2},{BT:3}]},
+ {F:"network",P:"AP/SSID",H:"AP SSID",T:"S",V:"hanboost_41066",S:32,M:0},
+ {F:"network",P:"AP/Password",H:"AP Password",T:"S",V:"12345678",S:64,M:0},
+ {F:"network",P:"AP/IP",H:"AP Static IP",T:"S",V:"192.168.4.1",S:16,M:0},
+ {F:"network",P:"AP/Channel",H:"AP Channel",T:"I",V:"1",S:14,M:1},
+ {F:"network",P:"Sta/SSID",H:"Station SSID",T:"S",V:"",S:32,M:0},
+ {F:"network",P:"Sta/Password",H:"Station Password",T:"S",V:"",S:64,M:0},
+ {F:"network",P:"Sta/IPMode",H:"Station IP Mode",T:"B",V:"0",O:[{DHCP:0},{Static:1}]},
+ {F:"network",P:"Http/Enable",H:"HTTP Enable",T:"B",V:"1",O:[{OFF:0},{ON:1}]},
+ {F:"network",P:"Http/Port",H:"HTTP Port",T:"I",V:"80",S:65000,M:0},
+ {F:"network",P:"Telnet/Enable",H:"Telnet Enable",T:"B",V:"1",O:[{OFF:0},{ON:1}]},
+ {F:"network",P:"Telnet/Port",H:"Telnet Port",T:"I",V:"8080",S:65000,M:0},
+ {F:"network",P:"System/Hostname",H:"Hostname",T:"S",V:"mks_grbl",S:32,M:0}
+]};
+const JSONLINES = JSON.stringify(SETTINGS, null, 1).split("\n");
+const written = []; window.__written = written;
+let rx = []; const enc = new TextEncoder();
+window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
+  open: async()=>{}, close: async()=>{},
+  writable:{ getWriter:()=>({ write: async(chunk)=>{
+    const line = new TextDecoder().decode(chunk).trim(); written.push(line);
+    const reply = a => { rx.push(...a.map(t=>enc.encode(t+"\r\n"))); };
+    if (line==="[ESP400]") reply(JSONLINES.concat(["ok"]));
+    else if (line==="[ESP115]") reply(["ON","ok"]);
+    else if (line==="$I") reply(["[VER:1.1h.20190825:THMG]","[OPT:VPH,63,512]","ok"]);
+    else reply(["ok"]);
+  }, releaseLock(){} }) },
+  readable:{ getReader:()=>({ read: async()=> rx.length ? {value:rx.shift(),done:false} : new Promise(r=>setTimeout(()=>r({value:undefined,done:false}),5)), cancel: async()=>{}, releaseLock(){} }) },
+})};
+</script>
+</head><body>
+<header><div class="status-strip">
+  <div class="pill"><span id="connDot" class="dot err"></span><span id="connText">USB Disconnected</span></div>
+  <div class="pill"><span id="radioDot" class="dot"></span><span id="radioText">Radio unknown</span></div>
+  <label class="check-label"><input type="checkbox" id="chkAllPorts"> All ports</label>
+  <button id="btnConn" class="btn btn-primary" type="button">Connect USB</button>
+</div></header>
+<div id="compatBanner" class="banner hidden">no serial</div>
+<main>
+  <section class="card"><h2><span>Connection</span><span class="muted-sm" id="fwInfo"></span></h2>
+    <div class="row">
+      <button id="btnRead" class="btn" type="button" disabled>Read settings</button>
+      <button id="btnRadioOn" class="btn" type="button" disabled>Radio on</button>
+      <button id="btnRadioOff" class="btn" type="button" disabled>Radio off</button>
+      <button id="btnRestart" class="btn btn-amber" type="button" disabled>Restart controller</button>
+    </div>
+  </section>
+  <section class="card"><h2><span>WiFi &amp; Services</span></h2>
+    <div id="settingsForm" class="settings"></div>
+  </section>
+  <section class="card"><h2><span>Console</span></h2>
+    <div id="consoleBox" class="console"></div>
+    <div class="row"><input type="text" id="rawCmd" class="flex-1" placeholder="raw"><button id="btnSendRaw" class="btn" type="button" disabled>Send</button></div>
+  </section>
+</main>
+<script src="../config.js"></script>
+</body></html>
