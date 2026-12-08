@@ -129,6 +129,14 @@ class EspSerial {
   }
 
   _onLine(line) {
+    // [ESP400] prints its JSON with webPrint(), i.e. without a trailing newline,
+    // so the terminating "ok" arrives glued to the last character: "}ok".
+    // Split it back off before looking for the terminator.
+    const glued = this.pending && /^(.*?)(ok|error:\d+)$/.exec(line);
+    if (glued && glued[1]) {
+      this.pending.lines.push(glued[1]);
+      line = glued[2];
+    }
     const isEnd = line === "ok" || line.startsWith("error:") || line.startsWith("ALARM") || line.startsWith("alarm");
     if (this.pending) {
       this.pending.lines.push(line);
@@ -175,6 +183,37 @@ const esp = new EspSerial();
 let settings = [];
 
 // ---------- Settings API ----------
+
+// Pure: the $I banner is a pile of bracketed fields. Pull out the useful bits.
+function parseFirmware(lines) {
+  const text = lines.filter((l) => l !== "ok" && !l.startsWith("error:")).join(" ");
+  const pick = (re) => {
+    const m = re.exec(text);
+    return m ? m[1].trim() : null;
+  };
+  return {
+    machine: pick(/Using machine:([^\]]+)/),
+    producer: pick(/PRODUCER:([^\]]+)/),
+    firmware: pick(/\[(V\d[^\]]*)\]/),
+    grbl: pick(/VER:([^\]\s]+)/),
+    opt: pick(/OPT:([^\]]+)/),
+    mode: pick(/Mode=([A-Za-z]+)/),
+    ssid: pick(/SS[ID]{1,2}=([^:\]]+)/), // the firmware prints SSDI, not SSID
+    ip: pick(/IP=([0-9.]+)/),
+    mac: pick(/MAC=([0-9A-Fa-f-]+)/),
+    raw: text,
+  };
+}
+
+// One compact line; the raw banner goes in the tooltip.
+function firmwareSummary(fw) {
+  const bits = [];
+  if (fw.machine) bits.push(fw.machine);
+  if (fw.firmware) bits.push("fw " + fw.firmware.replace(/\(.*\)$/, ""));
+  if (fw.grbl) bits.push("GRBL " + fw.grbl.replace(/[.:]+$/, ""));
+  if (fw.mode) bits.push(fw.mode + (fw.ip ? " " + fw.ip : ""));
+  return bits.join(" \u00b7 ") || "connected";
+}
 
 // Pure: [ESP400] replies with pretty-printed JSON lines, then "ok".
 function parseSettings(lines) {
@@ -346,8 +385,9 @@ function wire() {
       if (esp.connected) await esp.disconnect();
       else {
         await esp.connect($("chkAllPorts").checked);
-        const lines = await esp.command("$I", 3000);
-        $("fwInfo").textContent = lines.filter((l) => l !== "ok").join(" ");
+        const fw = parseFirmware(await esp.command("$I", 3000));
+        $("fwInfo").textContent = firmwareSummary(fw);
+        $("fwInfo").title = fw.raw;
         await refreshRadio();
         await readSettings().then(renderForm).catch((err) => addLog(err.message, "error"));
       }

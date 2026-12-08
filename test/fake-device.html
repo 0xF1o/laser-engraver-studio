@@ -24,9 +24,9 @@ window.navigator.serial = { addEventListener(){}, requestPort: async () => ({
   writable:{ getWriter:()=>({ write: async(chunk)=>{
     const line = new TextDecoder().decode(chunk).trim(); written.push(line);
     const reply = a => { rx.push(...a.map(t=>enc.encode(t+"\r\n"))); };
-    if (line==="[ESP400]") reply(JSONLINES.concat(["ok"]));
+    if (line==="[ESP400]") { const j = JSONLINES.slice(); j[j.length-1] = j[j.length-1] + "ok"; reply(j); }
     else if (line==="[ESP115]") reply(["ON","ok"]);
-    else if (line==="$I") reply(["[VER:1.1h.20190825:THMG]","[OPT:VPH,63,512]","ok"]);
+    else if (line==="$I") reply(["[PRODUCER:THMG LS WIFI V1.1]","[V1.0.6(8M.H35.20261006)]","[VER:1.1h.20261006:]","[OPT:VPH,63,512]","[MSG:Using machine:THMG L1 MINI V1.3]","[MSG:Mode=AP:SSDI=hanboost_41066:IP=192.168.4.1:MAC=E0-8C-FE-10-6A-A1]","ok"]);
     else reply(["ok"]);
   }, releaseLock(){} }) },
   readable:{ getReader:()=>({ read: async()=> rx.length ? {value:rx.shift(),done:false} : new Promise(r=>setTimeout(()=>r({value:undefined,done:false}),5)), cancel: async()=>{}, releaseLock(){} }) },

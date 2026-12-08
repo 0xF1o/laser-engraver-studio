@@ -79,3 +79,43 @@ test("the exposed settings are the ones the firmware actually reports", () => {
     for (const key of group.keys) assert.ok(known.has(key), `${key} is not in the firmware table`);
   }
 });
+
+// The real $I banner, pasted from a T1 Pro over USB.
+const BANNER = [
+  "[PRODUCER:THMG LS WIFI V1.1]",
+  "[V1.0.6(8M.H35.20261006)]",
+  "[VER:1.1h.20261006:]",
+  "[OPT:VPH,63,512]",
+  "[MSG:Using machine:THMG L1 MINI V1.3]",
+  "[MSG:Mode=AP:SSDI=hanboost_41066:IP=192.168.4.1:MAC=E0-8C-FE-10-6A-A1]",
+  "ok",
+];
+
+test("parseFirmware: pulls the useful fields out of the $I banner", () => {
+  const fw = c.parseFirmware(BANNER);
+  assert.equal(fw.machine, "THMG L1 MINI V1.3");
+  assert.equal(fw.producer, "THMG LS WIFI V1.1");
+  assert.equal(fw.firmware, "V1.0.6(8M.H35.20261006)");
+  assert.equal(fw.grbl, "1.1h.20261006:");
+  assert.equal(fw.opt, "VPH,63,512");
+  assert.equal(fw.mode, "AP");
+  assert.equal(fw.ssid, "hanboost_41066");
+  assert.equal(fw.ip, "192.168.4.1");
+  assert.equal(fw.mac, "E0-8C-FE-10-6A-A1");
+});
+
+test("parseFirmware: keeps the raw banner for the tooltip", () => {
+  assert.match(c.parseFirmware(BANNER).raw, /PRODUCER:THMG/);
+});
+
+test("parseFirmware: survives a terse or missing banner", () => {
+  const fw = c.parseFirmware(["ok"]);
+  assert.equal(fw.machine, null);
+  assert.equal(c.firmwareSummary(fw), "connected");
+});
+
+test("firmwareSummary: one short line instead of six brackets", () => {
+  const line = c.firmwareSummary(c.parseFirmware(BANNER));
+  assert.equal(line, "THMG L1 MINI V1.3 · fw V1.0.6 · GRBL 1.1h.20261006 · AP 192.168.4.1");
+  assert.ok(line.length < 80, `too long: ${line.length}`);
+});
