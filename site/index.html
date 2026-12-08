@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ntg laser studio | nicthegeek</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="studio.css" integrity="sha384-8qWpCu/CgBVmzlz6QLeekMz0qbzBeTVqa/hmywS74xdaGppjSLNsXMDww0TMezwt" crossorigin="anonymous">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <a class="brand-home" href="../projects/laser-engraver-studio/">&larr; Write-up</a>
+    <div class="brand-dot" aria-hidden="true"></div>
+    <h1>ntg laser studio</h1>
+    <span class="spec-badge">1.6 W &middot; 450 nm &middot; Web Serial USB</span>
+  </div>
+
+  <div class="status-strip">
+    <div class="pill" title="Browser USB Serial Connection">
+      <span id="connDot" class="dot err"></span>
+      <span id="connText">USB Disconnected</span>
+    </div>
+    <div class="pill" title="GRBL Machine State">
+      <span id="stateDot" class="dot"></span>
+      <span id="stateText">Disconnected</span>
+    </div>
+    <div class="pill" title="Live Laser Head Coordinates">
+      <span id="posText">X 0.00 &middot; Y 0.00 mm</span>
+    </div>
+    <div class="pill" title="USB Keepalive &amp; Screen Wake Lock">
+      <span id="kaDot" class="dot ok"></span>
+      <span id="kaHeaderText">Keepalive ON</span>
+    </div>
+    <label class="check-label" title="Uncheck to filter for CH340 USB-Serial only">
+      <input type="checkbox" id="chkAllPorts"> All ports
+    </label>
+    <button id="btnConn" class="btn btn-primary" type="button">Connect USB</button>
+    <button id="btnEstop" class="btn btn-estop" type="button">STOP / LASER OFF</button>
+  </div>
+</header>
+
+<div id="compatBanner" class="banner hidden">
+  Your browser does not support the <strong>Web Serial API</strong>. To connect directly over USB, open this page in Chrome, Edge, Brave, or ChromeOS over HTTPS. You can still design and use <strong>Download .gcode</strong> here.
+</div>
+
+<div class="grid">
+
+  <!-- LEFT: Material Selection & 1.6W Tuning -->
+  <div class="col">
+    <div class="card">
+      <h2>
+        <span>Material Presets (1.6 W)</span>
+        <span class="muted" id="matCount">10 presets</span>
+      </h2>
+      <div id="matList" class="mat-list"></div>
+      <div id="safetyBox" class="safety-box"></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Laser Parameters</span>
+        <button id="btnResetPreset" class="btn btn-sm" type="button">Reset Preset</button>
+      </h2>
+      <div class="field-grid">
+        <div class="field">
+          <label for="inpPower">Power: <strong id="lblPowerPct">55%</strong> (<span id="lblPowerS">S550</span>)</label>
+          <input type="range" id="inpPower" min="50" max="1000" step="10" value="550">
+        </div>
+        <div class="field">
+          <label for="inpFeed">Feed Rate: <strong id="lblFeed">950</strong> mm/min</label>
+          <input type="range" id="inpFeed" min="80" max="1000" step="10" value="950">
+        </div>
+        <div class="field">
+          <label for="inpRes">Resolution (lines/mm)</label>
+          <input type="number" id="inpRes" min="3" max="14" step="0.5" value="7.0">
+        </div>
+        <div class="field">
+          <label for="inpPasses">Passes (for cutting)</label>
+          <input type="number" id="inpPasses" min="1" max="12" step="1" value="1">
+        </div>
+      </div>
+      <div class="row row-between">
+        <div class="muted" id="estSummary">No layers on bed</div>
+        <button id="btnDownloadGcode" class="btn btn-sm" type="button" disabled>Download .gcode</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER: Multi-Layer 55x55 mm Bed Preview + Design Tools -->
+  <div class="col">
+    <div class="card">
+      <h2>
+        <span>55 &times; 55 mm Bed Preview</span>
+        <span class="muted" id="designSummary">Empty bed</span>
+      </h2>
+      <div class="bed-wrap">
+        <canvas id="bedCanvas" width="550" height="550"></canvas>
+      </div>
+      <div class="place-bar">
+        <div class="field">
+          <label for="plX">X Offset (mm)</label>
+          <input type="number" id="plX" min="1" max="49" step="0.5" placeholder="&mdash;">
+        </div>
+        <div class="field">
+          <label for="plY">Y Offset (mm)</label>
+          <input type="number" id="plY" min="1" max="49" step="0.5" placeholder="&mdash;">
+        </div>
+        <div class="field">
+          <label for="plW">Width (mm)</label>
+          <input type="number" id="plW" min="5" max="52" step="0.5" placeholder="&mdash;">
+        </div>
+        <div class="field">
+          <label for="plH">Height (mm)</label>
+          <input type="number" id="plH" min="5" max="52" step="0.5" placeholder="&mdash;">
+        </div>
+        <button id="btnCenter" class="btn btn-sm" type="button">Center</button>
+        <button id="btnClear" class="btn btn-sm" type="button" title="Clear all layers">Clear</button>
+      </div>
+      <div class="row row-between muted-sm">
+        <span>Click layer to select &middot; Drag to move &middot; Corners to resize</span>
+        <label class="check-label">
+          <input type="checkbox" id="chkSnap" checked> Snap 0.5 mm
+        </label>
+        <span id="boundsText">Bounds: &mdash;</span>
+      </div>
+      <div id="layersBar" class="layers-bar"></div>
+    </div>
+
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="image" type="button">Add Image</button>
+        <button class="tab" data-tab="text" type="button">Add Text</button>
+        <button class="tab" data-tab="gcode" type="button">Upload G-code</button>
+      </div>
+
+      <!-- Tab 1: Image -->
+      <div id="tab-image" class="tab-pane active">
+        <div class="field">
+          <label for="imgFile">Choose PNG / JPG / BMP / WebP (processed 100% locally in your browser)</label>
+          <input type="file" id="imgFile" accept="image/*">
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="imgW">Initial Max Width (mm)</label>
+            <input type="number" id="imgW" min="5" max="52" value="34">
+          </div>
+          <div class="field">
+            <label for="imgH">Initial Max Height (mm)</label>
+            <input type="number" id="imgH" min="5" max="52" value="34">
+          </div>
+          <div class="field">
+            <label for="imgThresh">Threshold (1&ndash;254)</label>
+            <input type="number" id="imgThresh" min="1" max="254" value="140">
+          </div>
+          <div class="field field-center">
+            <label class="check-label">
+              <input type="checkbox" id="imgInvert"> Invert selected image
+            </label>
+            <label class="check-label">
+              <input type="checkbox" id="imgDither"> Floyd-Steinberg Dither
+            </label>
+          </div>
+        </div>
+        <button id="btnAddImage" class="btn btn-primary" type="button">+ Add Image Layer</button>
+      </div>
+
+      <!-- Tab 2: Text -->
+      <div id="tab-text" class="tab-pane">
+        <div class="field">
+          <label for="txtInput">Text to Engrave (adds as its own draggable layer &mdash; keeps images!)</label>
+          <textarea id="txtInput" placeholder="Type your text here...&#10;(Press Enter for multiple lines)"></textarea>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="txtFont">Font</label>
+            <select id="txtFont"></select>
+          </div>
+          <div class="field">
+            <label for="txtBorder">Frame / Border</label>
+            <select id="txtBorder">
+              <option value="none" selected>None (Text Only)</option>
+              <option value="box">Single Rounded Box</option>
+              <option value="double">Double Frame</option>
+              <option value="western">Western Stitched Plaque</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="txtWidth">Width (mm, max 52)</label>
+            <input type="number" id="txtWidth" min="5" max="52" step="1" value="36">
+          </div>
+          <div class="field">
+            <label for="txtHeight">Height (mm, max 52)</label>
+            <input type="number" id="txtHeight" min="5" max="52" step="1" value="14">
+          </div>
+          <div class="field">
+            <label for="txtAlign">Alignment</label>
+            <select id="txtAlign">
+              <option value="center" selected>Center</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="txtSpacing">Letter Spacing (mm)</label>
+            <input type="number" id="txtSpacing" min="0" max="3" step="0.1" value="0.2">
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnAddText" class="btn btn-primary flex-1" type="button">+ Add New Text Layer</button>
+          <button id="btnUpdateText" class="btn flex-1 hidden" type="button">Update Selected Text</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Raw G-code -->
+      <div id="tab-gcode" class="tab-pane">
+        <div class="field">
+          <label for="gcFile">Load .gcode / .nc file (bounds &amp; power validated locally against 55 &times; 55 mm)</label>
+          <input type="file" id="gcFile" accept=".gcode,.nc,.gc,.txt">
+        </div>
+        <button id="btnLoadGcode" class="btn btn-primary" type="button">Load G-code File</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Keepalive, Job Control, Jog & Console -->
+  <div class="col">
+    <div class="card">
+      <h2><span>Keepalive &amp; Anti-Sleep</span></h2>
+      <div class="ka-card">
+        <div class="switch-row">
+          <div>
+            <div class="ka-title">USB Heartbeat + Screen Wake Lock</div>
+            <div class="ka-sub">Keep tab visible while engraving so laptop stays awake</div>
+          </div>
+          <input type="checkbox" id="kaToggle" class="ka-checkbox" checked>
+        </div>
+        <div class="ka-meta">
+          <span>USB Pings: <strong id="kaPings">0</strong></span>
+          <span>Screen WakeLock: <strong id="kaWakeLock">&mdash;</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Job Control</span>
+        <span class="muted" id="jobPhase">idle</span>
+      </h2>
+      <progress id="progBar" class="progress-el" max="100" value="0"></progress>
+      <div class="stats-grid">
+        <div class="stat"><div class="k">Progress</div><div class="v" id="stPct">0%</div></div>
+        <div class="stat"><div class="k">Elapsed</div><div class="v" id="stElapsed">0s</div></div>
+        <div class="stat"><div class="k">ETA</div><div class="v" id="stEta">&mdash;</div></div>
+      </div>
+      <div class="muted job-msg" id="jobMsg"></div>
+
+      <div class="row row-between">
+        <label class="check-label">
+          <input type="checkbox" id="chkHomeFirst" checked> Home ($H) before start
+        </label>
+        <div class="row">
+          <span class="muted-sm">Resume Y:</span>
+          <input type="number" id="inpStartY" class="w-resume" placeholder="0" step="0.5" title="Optional Y mm to resume from">
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btnFrame" class="btn flex-1" type="button" disabled>Frame Preview (S15)</button>
+        <button id="btnSwatch" class="btn flex-1" type="button" disabled>Test Swatch</button>
+      </div>
+      <button id="btnEngrave" class="btn btn-green btn-lg" type="button" disabled>&#9654; Start Engrave / Cut</button>
+      <div class="row">
+        <button id="btnPause" class="btn btn-amber flex-1" type="button" disabled>&#9208; Pause (!)</button>
+        <button id="btnResume" class="btn btn-primary flex-1" type="button" disabled>&#9654; Resume (~)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Machine &amp; Jog</span>
+        <select id="jogStep" class="w-step" aria-label="Jog step size">
+          <option value="1">1 mm</option>
+          <option value="5" selected>5 mm</option>
+          <option value="10">10 mm</option>
+        </select>
+      </h2>
+      <div class="row">
+        <button id="btnHome" class="btn flex-1" type="button">Home ($H)</button>
+        <button id="btnUnlock" class="btn flex-1" type="button">Unlock ($X)</button>
+        <button id="btnZero" class="btn flex-1" type="button">Zero (G92)</button>
+      </div>
+      <div class="jog-grid">
+        <div></div>
+        <button id="btnJogUp" class="btn" type="button">&uarr;</button>
+        <div></div>
+        <button id="btnJogLeft" class="btn" type="button">&larr;</button>
+        <button id="btnJogHome" class="btn btn-sm" type="button" title="Home">&#8962;</button>
+        <button id="btnJogRight" class="btn" type="button">&rarr;</button>
+        <div></div>
+        <button id="btnJogDown" class="btn" type="button">&darr;</button>
+        <div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>GRBL Console</span></h2>
+      <div id="consoleBox" class="console"></div>
+      <div class="row">
+        <input type="text" id="rawCmd" class="flex-1" placeholder="Send GRBL command (e.g. $$, $I, ?)">
+        <button id="btnSendRaw" class="btn" type="button">Send</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer class="studio-footer">
+  <span>100% client-side &middot; Zero uploads &middot; Strict CSP (<code>connect-src 'none'</code>) &middot; <a href="../projects/laser-engraver-studio/#license">MIT License (AS-IS)</a></span>
+  <span>Integrity build: <code>sha256:8aee2385f828</code></span>
+</footer>
+
+<script src="studio.js" integrity="sha384-jZXq9Hn40q02hdMkvv8n7zZWaLxgb/zQCJzSs3YU5VrD5Za+splCNp2UX27aJTI6" crossorigin="anonymous" defer></script>
+</body>
+</html>
