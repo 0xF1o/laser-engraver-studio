@@ -119,3 +119,16 @@ test("firmwareSummary: one short line instead of six brackets", () => {
   assert.equal(line, "THMG L1 MINI V1.3 · fw V1.0.6 · GRBL 1.1h.20261006 · AP 192.168.4.1");
   assert.ok(line.length < 80, `too long: ${line.length}`);
 });
+
+test("secrets: only password fields get the reveal toggle", () => {
+  assert.equal(c.isSecret({ P: "AP/Password" }), true);
+  assert.equal(c.isSecret({ P: "Sta/Password" }), true);
+  assert.equal(c.isSecret({ P: "AP/SSID" }), false);
+  assert.equal(c.isSecret({ P: "System/Hostname" }), false);
+});
+
+test("secrets: the eye glyphs are inline SVG, not text", () => {
+  assert.match(c.EYE_OPEN, /^<svg/);
+  assert.match(c.EYE_CLOSED, /^<svg/);
+  assert.notEqual(c.EYE_OPEN, c.EYE_CLOSED);
+});

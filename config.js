@@ -41,6 +41,16 @@ const LABELS = {
   "System/Hostname": "Hostname",
 };
 
+// Eye glyphs, drawn as SVG so they need no icon font and survive the CSP.
+const EYE_OPEN =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const EYE_CLOSED =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function isSecret(s) {
+  return /password/i.test(s.P);
+}
+
 function $(id) {
   const el = document.getElementById(id);
   if (!el) throw new Error(`missing element #${id}`);
@@ -278,8 +288,7 @@ function fieldFor(s) {
     input.value = String(s.V);
   } else {
     input = document.createElement("input");
-    const secret = /password/i.test(s.P);
-    input.type = secret ? "password" : s.T === "I" ? "number" : "text";
+    input.type = isSecret(s) ? "password" : s.T === "I" ? "number" : "text";
     if (s.T === "I") {
       if (s.M !== undefined) input.min = String(s.M);
       if (s.S !== undefined) input.max = String(s.S);
@@ -288,7 +297,34 @@ function fieldFor(s) {
     input.autocomplete = "off";
     input.spellcheck = false;
   }
-  wrap.appendChild(input);
+
+  if (isSecret(s)) {
+    // input + reveal toggle share the middle grid cell
+    const cell = document.createElement("div");
+    cell.className = "secret";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "eye";
+    toggle.title = "Show password";
+    toggle.setAttribute("aria-label", "Show password");
+    toggle.setAttribute("aria-pressed", "false");
+    // innerHTML is safe here: a static constant, no user data. textContent would
+    // show the markup instead of drawing it.
+    toggle.innerHTML = EYE_CLOSED;
+    toggle.addEventListener("click", () => {
+      const hidden = input.type === "password";
+      input.type = hidden ? "text" : "password";
+      toggle.innerHTML = hidden ? EYE_OPEN : EYE_CLOSED;
+      toggle.title = hidden ? "Hide password" : "Show password";
+      toggle.setAttribute("aria-pressed", String(hidden));
+      toggle.classList.toggle("on", hidden);
+    });
+    cell.appendChild(input);
+    cell.appendChild(toggle);
+    wrap.appendChild(cell);
+  } else {
+    wrap.appendChild(input);
+  }
 
   const save = document.createElement("button");
   save.type = "button";

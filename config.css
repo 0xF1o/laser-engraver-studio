@@ -164,6 +164,29 @@ input[type="text"], input[type="password"], input[type="number"], select {
 .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
 .field .hint { font-size: 11px; color: #64748b; grid-column: 2 / 4; }
 
+.secret { position: relative; display: flex; align-items: center; }
+.secret input { padding-right: 34px; }
+
+.eye {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.eye:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.eye.on { color: var(--accent); }
+
 .console {
   background: #0a0d12;
   border: 1px solid var(--border);
