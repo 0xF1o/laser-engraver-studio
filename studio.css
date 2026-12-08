@@ -420,12 +420,19 @@ progress.progress-el::-moz-progress-bar {
 .stat .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
 .stat .v { font-size: 14px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
+.machine-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.machine-btns { display: grid; gap: 6px; }
+
 .jog-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  max-width: 210px;
-  margin: 0 auto;
+  max-width: 150px;
 }
 .jog-grid .btn { padding: 10px 0; font-size: 15px; }
 
