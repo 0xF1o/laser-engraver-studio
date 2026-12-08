@@ -150,7 +150,10 @@
           </div>
           <div class="field">
             <label for="imgThresh">Threshold (1&ndash;254)</label>
-            <input type="number" id="imgThresh" min="1" max="254" value="140">
+            <div class="thresh-row">
+              <input type="range" id="imgThreshRange" min="1" max="254" value="140">
+              <input type="number" id="imgThresh" class="w-thresh" min="1" max="254" value="140">
+            </div>
           </div>
           <div class="field field-center">
             <label class="check-label">

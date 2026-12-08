@@ -1248,6 +1248,7 @@ function selectLayer(id, syncControls = true) {
       } else {
         btnUpd.classList.add("hidden");
         $("imgThresh").value = String(layer.threshold);
+        $("imgThreshRange").value = String(layer.threshold);
         $("imgInvert").checked = layer.invert;
         $("imgDither").checked = layer.dither;
       }
@@ -1825,7 +1826,7 @@ async function addImageFromFile() {
     title: file.name || "Image",
     ...box,
     sourceCanvas: srcCanvas,
-    threshold: parseInt($("imgThresh").value, 10) || 140,
+    threshold: setThreshold($("imgThresh").value),
     invert: $("imgInvert").checked,
     dither: $("imgDither").checked,
     maskW: 0,
@@ -1898,10 +1899,18 @@ function updateSelectedTextLayer() {
   rebuildCompositeGcode(false);
 }
 
+function setThreshold(v) {
+  const n = parseInt(v, 10);
+  const t = Number.isFinite(n) ? Math.max(1, Math.min(254, n)) : 140;
+  $("imgThresh").value = String(t);
+  $("imgThreshRange").value = String(t);
+  return t;
+}
+
 function updateSelectedImageOpts() {
   const layer = getSelectedLayer();
   if (!layer || layer.kind !== "image") return;
-  layer.threshold = Math.max(1, Math.min(254, parseInt($("imgThresh").value, 10) || 140));
+  layer.threshold = setThreshold($("imgThresh").value);
   layer.invert = $("imgInvert").checked;
   layer.dither = $("imgDither").checked;
   renderImageLayer(layer, appState.pxPerMm);
@@ -2083,6 +2092,7 @@ function wireEvents() {
   });
   $("btnAddImage").addEventListener("click", addImageFromFile);
   $("imgThresh").addEventListener("change", updateSelectedImageOpts);
+  $("imgThreshRange").addEventListener("input", () => { setThreshold($("imgThreshRange").value); updateSelectedImageOpts(); });
   $("imgInvert").addEventListener("change", updateSelectedImageOpts);
   $("imgDither").addEventListener("change", updateSelectedImageOpts);
 
