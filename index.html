@@ -164,6 +164,28 @@
             </label>
           </div>
         </div>
+        <div class="row row-between">
+          <span class="muted-sm">Image adjustments</span>
+          <button id="btnResetAdjust" class="btn btn-sm" type="button">Reset</button>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="imgBright">Brightness: <strong id="lblBright">0</strong></label>
+            <input type="range" id="imgBright" min="-100" max="100" step="5" value="0">
+          </div>
+          <div class="field">
+            <label for="imgContrast">Contrast: <strong id="lblContrast">0</strong></label>
+            <input type="range" id="imgContrast" min="-100" max="100" step="5" value="0">
+          </div>
+          <div class="field">
+            <label for="imgGamma">Gamma: <strong id="lblGamma">1.00</strong></label>
+            <input type="range" id="imgGamma" min="0.4" max="2.5" step="0.05" value="1">
+          </div>
+          <div class="field">
+            <label for="imgBlur">Blur (px): <strong id="lblBlur">0</strong></label>
+            <input type="range" id="imgBlur" min="0" max="4" step="1" value="0">
+          </div>
+        </div>
         <button id="btnAddImage" class="btn btn-primary" type="button">+ Add Image Layer</button>
       </div>
 

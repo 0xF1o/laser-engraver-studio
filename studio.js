@@ -765,6 +765,47 @@ function maskBitsToPreviewCanvas(bits, w, h) {
   return c;
 }
 
+function blurGray(src, w, h, r) {
+  const tmp = new Float32Array(w * h);
+  const dst = new Float32Array(w * h);
+  const d = 2 * r + 1;
+  const at = (x, hi) => Math.min(hi - 1, Math.max(0, x));
+  for (let y = 0; y < h; y++) {
+    let sum = 0;
+    for (let x = -r; x <= r; x++) sum += src[y * w + at(x, w)];
+    for (let x = 0; x < w; x++) {
+      tmp[y * w + x] = sum / d;
+      sum += src[y * w + at(x + r + 1, w)] - src[y * w + at(x - r, w)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) sum += tmp[at(y, h) * w + x];
+    for (let y = 0; y < h; y++) {
+      dst[y * w + x] = sum / d;
+      sum += tmp[at(y + r + 1, h) * w + x] - tmp[at(y - r, h) * w + x];
+    }
+  }
+  return dst;
+}
+
+// brightness/contrast in -100..100, gamma 0.4..2.5, blur radius in source px
+function adjustGray(gray, adj) {
+  const bright = Number(adj.brightness) || 0;
+  const contrast = Number(adj.contrast) || 0;
+  const gamma = Math.max(0.4, Math.min(2.5, Number(adj.gamma) || 1));
+  if (!bright && !contrast && gamma === 1) return gray;
+  const cf = (259 * (contrast * 2.55 + 255)) / (255 * (259 - contrast * 2.55));
+  const invGamma = 1 / gamma;
+  for (let i = 0; i < gray.length; i++) {
+    let v = gray[i] + bright * 1.28;
+    v = (v - 128) * cf + 128;
+    v = v <= 0 ? 0 : v >= 255 ? 255 : 255 * Math.pow(v / 255, invGamma);
+    gray[i] = v;
+  }
+  return gray;
+}
+
 function renderImageLayer(layer, pxPerMm) {
   const tw = Math.max(8, Math.round(layer.width_mm * pxPerMm));
   const th = Math.max(8, Math.round(layer.height_mm * pxPerMm));
@@ -777,13 +818,17 @@ function renderImageLayer(layer, pxPerMm) {
   ctx.drawImage(layer.sourceCanvas, 0, 0, tw, th);
 
   const imgData = ctx.getImageData(0, 0, tw, th).data;
-  const gray = new Float32Array(tw * th);
+  let gray = new Float32Array(tw * th);
   for (let i = 0; i < tw * th; i++) {
     const p = i * 4;
-    let lum = 0.299 * imgData[p] + 0.587 * imgData[p + 1] + 0.114 * imgData[p + 2];
-    if (!layer.invert) lum = 255 - lum; // Dark pixels burn by default
-    gray[i] = lum;
+    gray[i] = 0.299 * imgData[p] + 0.587 * imgData[p + 1] + 0.114 * imgData[p + 2];
   }
+
+  const adj = layer.adjust || {};
+  const blur = Math.max(0, Math.min(4, Math.round(Number(adj.blur) || 0)));
+  if (blur > 0) gray = blurGray(gray, tw, th, blur);
+  adjustGray(gray, adj);
+  if (!layer.invert) for (let i = 0; i < gray.length; i++) gray[i] = 255 - gray[i]; // dark burns by default
 
   const bits = new Uint8Array(tw * th);
   if (layer.dither) {
@@ -1249,6 +1294,7 @@ function selectLayer(id, syncControls = true) {
         btnUpd.classList.add("hidden");
         $("imgThresh").value = String(layer.threshold);
         $("imgThreshRange").value = String(layer.threshold);
+        syncAdjustUI(layer.adjust);
         $("imgInvert").checked = layer.invert;
         $("imgDither").checked = layer.dither;
       }
@@ -1827,6 +1873,7 @@ async function addImageFromFile() {
     ...box,
     sourceCanvas: srcCanvas,
     threshold: setThreshold($("imgThresh").value),
+    adjust: readAdjust(),
     invert: $("imgInvert").checked,
     dither: $("imgDither").checked,
     maskW: 0,
@@ -1907,10 +1954,40 @@ function setThreshold(v) {
   return t;
 }
 
+const ADJ_DEFAULTS = { brightness: 0, contrast: 0, gamma: 1, blur: 0 };
+
+function readAdjust() {
+  return {
+    brightness: parseInt($("imgBright").value, 10) || 0,
+    contrast: parseInt($("imgContrast").value, 10) || 0,
+    gamma: parseFloat($("imgGamma").value) || 1,
+    blur: parseInt($("imgBlur").value, 10) || 0,
+  };
+}
+
+function syncAdjustLabels() {
+  const b = Number($("imgBright").value);
+  const c = Number($("imgContrast").value);
+  $("lblBright").textContent = (b > 0 ? "+" : "") + b;
+  $("lblContrast").textContent = (c > 0 ? "+" : "") + c;
+  $("lblGamma").textContent = Number($("imgGamma").value).toFixed(2);
+  $("lblBlur").textContent = String($("imgBlur").value);
+}
+
+function syncAdjustUI(adj) {
+  const a = Object.assign({}, ADJ_DEFAULTS, adj || {});
+  $("imgBright").value = String(a.brightness);
+  $("imgContrast").value = String(a.contrast);
+  $("imgGamma").value = String(a.gamma);
+  $("imgBlur").value = String(a.blur);
+  syncAdjustLabels();
+}
+
 function updateSelectedImageOpts() {
   const layer = getSelectedLayer();
   if (!layer || layer.kind !== "image") return;
   layer.threshold = setThreshold($("imgThresh").value);
+  layer.adjust = readAdjust();
   layer.invert = $("imgInvert").checked;
   layer.dither = $("imgDither").checked;
   renderImageLayer(layer, appState.pxPerMm);
@@ -2093,6 +2170,10 @@ function wireEvents() {
   $("btnAddImage").addEventListener("click", addImageFromFile);
   $("imgThresh").addEventListener("change", updateSelectedImageOpts);
   $("imgThreshRange").addEventListener("input", () => { setThreshold($("imgThreshRange").value); updateSelectedImageOpts(); });
+  for (const id of ["imgBright", "imgContrast", "imgGamma", "imgBlur"]) {
+    $(id).addEventListener("input", () => { syncAdjustLabels(); updateSelectedImageOpts(); });
+  }
+  $("btnResetAdjust").addEventListener("click", () => { syncAdjustUI(ADJ_DEFAULTS); updateSelectedImageOpts(); });
   $("imgInvert").addEventListener("change", updateSelectedImageOpts);
   $("imgDither").addEventListener("change", updateSelectedImageOpts);
 
