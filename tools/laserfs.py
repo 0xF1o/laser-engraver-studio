@@ -29,6 +29,12 @@ import json
 import os
 import shlex
 import sys
+
+try:  # readline gives history + tab completion; absent on some platforms
+    import readline
+except ImportError:  # pragma: no cover
+    readline = None
+
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -234,6 +240,87 @@ def run_line(card, line):
     return True
 
 
+COMMANDS = ("ls", "cd", "pwd", "put", "rm", "mkdir", "rmdir", "help", "quit")
+
+
+class Completer:
+    """Tab completion for command names, then file names on the card."""
+
+    def __init__(self, card):
+        self.card = card
+        self.matches = []
+
+    def _remote_names(self):
+        try:
+            data = self.card._json({"path": self.card.cwd})
+        except RuntimeError:
+            return []
+        # dirs get a trailing slash so the next completion descends into them
+        return [f["name"] + "/" if f.get("size") == "-1" else f["name"]
+                for f in data.get("files", []) if f.get("name")]
+
+    def __call__(self, word, state):
+        if state == 0:
+            # readline hands us only the word being completed, so the command
+            # has to come from the whole line.
+            line = readline.get_line_buffer() if readline else word
+            self.matches = self._complete(line, word)
+        return self.matches[state] if state < len(self.matches) else None
+
+    def _complete(self, line, word):
+        try:
+            argv = shlex.split(line)
+        except ValueError:
+            argv = line.split()
+        # a trailing space means the next word is being started
+        at_command = len(argv) == 0 or (len(argv) == 1 and not line.endswith(" "))
+
+        if at_command:
+            return [c + " " for c in COMMANDS if c.startswith(word)]
+
+        cmd = argv[0]
+        if cmd == "cd":
+            return [n for n in self._remote_names() if n.startswith(word)]
+        if cmd == "put":
+            # first argument is a local path, the optional second is a remote name
+            if len(argv) == 1 or (len(argv) == 2 and not line.endswith(" ")):
+                return self._local_names(word)
+            return []
+        if cmd == "ls":
+            return [n for n in self._remote_names() if n.startswith(word)]
+        if cmd in ("rm", "rmdir", "mkdir"):
+            return [n for n in self._remote_names() if n.startswith(word)]
+        return []
+
+    @staticmethod
+    def _local_names(word):
+        expanded = os.path.expanduser(word)
+        directory, prefix = os.path.split(expanded)
+        try:
+            names = os.listdir(directory or ".")
+        except OSError:
+            return []
+        out = []
+        for name in names:
+            if name.startswith(prefix):
+                path = os.path.join(directory, name) if directory else name
+                out.append(path + "/" if os.path.isdir(path) else path)
+        return out
+
+
+def install_completion(card):
+    if readline is None:
+        return False
+    completer = Completer(card)
+    readline.set_completer(completer)
+    readline.set_completer_delims(" \t\n")
+    if "libedit" in (readline.__doc__ or ""):
+        readline.parse_and_bind("bind ^I rl_complete")
+    else:
+        readline.parse_and_bind("tab: complete")
+    return True
+
+
 def main(argv):
     target = argv[1] if len(argv) > 1 else os.environ.get("LASER_HOST", DEFAULT_HOST)
     base, host, port = parse_target(target)
@@ -241,7 +328,8 @@ def main(argv):
 
     interactive = sys.stdin.isatty()
     if interactive:
-        print(f"laserfs - {host}:{port}   (type 'help', 'quit' to exit)")
+        hint = "tab completes" if install_completion(card) else "no tab completion here"
+        print(f"laserfs - {host}:{port}   (help, quit; {hint})")
 
     while True:
         if interactive:

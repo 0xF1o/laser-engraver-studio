@@ -110,8 +110,14 @@ uploaded /jobs/badge.nc (18409 bytes)
 ```
 
 Commands: `ls [path]`, `cd <path>`, `pwd`, `put <file> [name]`, `rm <name>`,
-`mkdir <name>`, `rmdir <name>`, `help`, `quit`. Commands are read from stdin, so
-it pipes:
+`mkdir <name>`, `rmdir <name>`, `help`, `quit`.
+
+When run from a terminal it has **tab completion** (via `readline`): command
+names first, then the names actually on the card for `ls`/`cd`/`rm`/`rmdir`, and
+local paths for `put`. Directories complete with a trailing slash. Up-arrow
+history comes along for free.
+
+Commands are read from stdin, so it pipes:
 
 ```sh
 printf 'ls\nput job.nc\nls\n' | ./tools/laserfs.py

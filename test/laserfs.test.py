@@ -212,5 +212,79 @@ class LaserfsTest(unittest.TestCase):
         self.assertIn("a.nc", out.stdout)
 
 
+
+class CompletionTest(unittest.TestCase):
+    """Tab completion: command names, then names on the card."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.HTTPServer(("127.0.0.1", 0), Stub)
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        FILES.clear()
+        FILES.update({"/a.nc": 49082, "/b.nc": 41})
+        DIRS.clear()
+        DIRS.add("/")
+        DIRS.add("/sub")
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("laserfs", TOOL)
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.card = self.mod.Card(f"http://127.0.0.1:{self.port}")
+        self.comp = self.mod.Completer(self.card)
+
+    def complete(self, line):
+        """Emulate readline: pass the whole line and the word being completed."""
+        word = "" if line.endswith(" ") else line.split()[-1] if line.split() else line
+        self.comp.matches = self.comp._complete(line, word)
+        return self.comp.matches
+
+    def test_completes_command_names(self):
+        self.assertEqual(self.complete("l"), ["ls "])
+        self.assertEqual(self.complete("mk"), ["mkdir "])
+        self.assertIn("quit ", self.complete(""))
+
+    def test_completes_remote_names_for_ls_and_cd(self):
+        self.assertIn("a.nc", self.complete("ls "))
+        self.assertIn("b.nc", self.complete("cd "))
+
+    def test_directories_get_a_trailing_slash(self):
+        self.assertIn("sub/", self.complete("cd "))
+        self.assertNotIn("a.nc/", self.complete("cd "))
+
+    def test_filters_by_prefix(self):
+        self.assertEqual(self.complete("rm a"), ["a.nc"])
+        self.assertEqual(self.complete("rm zzz"), [])
+
+    def test_put_completes_local_paths(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as fh:
+            path = fh.name
+        try:
+            matches = self.complete("put " + path[:len(path) - 3])
+            self.assertTrue(any(m.startswith(path[:len(path) - 3]) for m in matches), matches)
+        finally:
+            os.unlink(path)
+
+    def test_unknown_command_completes_nothing(self):
+        self.assertEqual(self.complete("bogus "), [])
+
+    def test_completer_call_returns_matches_then_none(self):
+        self.assertEqual(self.comp("l", 0), "ls ")
+        self.assertIsNone(self.comp("l", 1))
+
+    def test_completes_the_word_not_the_whole_line(self):
+        # readline passes only the current word; the command comes from the line
+        self.comp.matches = self.comp._complete("rm a", "a")
+        self.assertEqual(self.comp.matches, ["a.nc"])
+
+
 if __name__ == "__main__":
     unittest.main()
