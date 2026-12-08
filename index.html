@@ -108,7 +108,12 @@
           <label for="plH">Height (mm)</label>
           <input type="number" id="plH" min="5" max="52" step="0.5" placeholder="&mdash;">
         </div>
-        <button id="btnCenter" class="btn btn-sm" type="button">Center</button>
+        <div class="place-btns">
+          <button id="btnCenterH" class="btn btn-sm" type="button" title="Center horizontally" aria-label="Center horizontally">&#8596;</button>
+          <button id="btnCenterV" class="btn btn-sm" type="button" title="Center vertically" aria-label="Center vertically">&#8597;</button>
+          <button id="btnCenter" class="btn btn-sm" type="button" title="Center both ways" aria-label="Center both ways">&#9678;</button>
+          <button id="btnFill" class="btn btn-sm" type="button" title="Fill the bed (keeps aspect)" aria-label="Fill the bed">&#9639;</button>
+        </div>
         <button id="btnClear" class="btn btn-sm" type="button" title="Clear all layers">Clear</button>
       </div>
       <div class="row row-between muted-sm">

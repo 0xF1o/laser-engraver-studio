@@ -316,6 +316,8 @@ canvas#bedCanvas.cur-nesw { cursor: nesw-resize; }
   gap: 6px;
   align-items: end;
 }
+.place-btns { display: flex; gap: 4px; }
+.place-btns .btn { padding: 4px 9px; font-size: 15px; line-height: 1; }
 .place-bar input[type="number"] { min-width: 0; }
 .place-bar .field label { font-size: 10px; }
 .place-bar input[type="number"] { padding: 4px 6px; font-size: 12px; }

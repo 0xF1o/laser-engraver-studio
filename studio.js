@@ -2032,16 +2032,32 @@ function wireEvents() {
     });
   }
 
-  $("btnCenter").addEventListener("click", () => {
+  const placeLayer = (axis) => {
     const layer = getSelectedLayer();
     if (!layer) return;
-    Object.assign(layer, clampBox({
-      offset_x: (BED_MM - layer.width_mm) / 2,
-      offset_y: (BED_MM - layer.height_mm) / 2,
-      width_mm: layer.width_mm,
-      height_mm: layer.height_mm,
-    }));
+    const box = { offset_x: layer.offset_x, offset_y: layer.offset_y, width_mm: layer.width_mm, height_mm: layer.height_mm };
+    if (axis !== "v") box.offset_x = (BED_MM - layer.width_mm) / 2;
+    if (axis !== "h") box.offset_y = (BED_MM - layer.height_mm) / 2;
+    Object.assign(layer, clampBox(box));
     syncPlacementInputs(layer);
+    rebuildCompositeGcode(false);
+  };
+  $("btnCenterH").addEventListener("click", () => placeLayer("h"));
+  $("btnCenterV").addEventListener("click", () => placeLayer("v"));
+  $("btnCenter").addEventListener("click", () => placeLayer("both"));
+
+  $("btnFill").addEventListener("click", () => {
+    const layer = getSelectedLayer();
+    if (!layer) return;
+    const span = 52; // clampBox maximum, 1 mm margin either side of the bed
+    const aspect = layer.width_mm / Math.max(0.1, layer.height_mm);
+    let w = span, h = span / aspect;
+    if (h > span) { h = span; w = span * aspect; }
+    Object.assign(layer, clampBox({ offset_x: (BED_MM - w) / 2, offset_y: (BED_MM - h) / 2, width_mm: w, height_mm: h }));
+    if (layer.kind === "image") renderImageLayer(layer, appState.pxPerMm);
+    else renderTextLayer(layer, appState.pxPerMm);
+    syncPlacementInputs(layer);
+    renderLayersBar();
     rebuildCompositeGcode(false);
   });
 
